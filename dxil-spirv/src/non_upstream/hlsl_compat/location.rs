@@ -27,9 +27,9 @@
 //! The pass is **idempotent** and a **no-op** for modules without location
 //! collisions (the input words are returned unchanged).
 
+use super::NormalizeOutput;
 use super::error::HlslCompatError;
 use super::ir::as_id_ref;
-use super::NormalizeOutput;
 use rspirv::binary::Assemble;
 use rspirv::dr::{Instruction, Module, Operand};
 use rspirv::spirv::{Decoration, Op, StorageClass};
@@ -93,11 +93,12 @@ fn collect_output_locations(module: &Module) -> (Vec<u32>, HashMap<u32, u32>, Ha
 /// * **No-op**: modules without collisions are returned verbatim.
 ///
 /// [`NormalizeOutput::rewritten`] reports how many variables were relocated.
-pub fn deduplicate_stage_output_locations(spirv: &[u32]) -> Result<NormalizeOutput, HlslCompatError> {
+pub fn deduplicate_stage_output_locations(
+    spirv: &[u32],
+) -> Result<NormalizeOutput, HlslCompatError> {
     let mut loader = rspirv::dr::Loader::new();
-    rspirv::binary::parse_words(spirv, &mut loader).map_err(|e| {
-        HlslCompatError::InvalidSpirv(format!("failed to parse input module: {e}"))
-    })?;
+    rspirv::binary::parse_words(spirv, &mut loader)
+        .map_err(|e| HlslCompatError::InvalidSpirv(format!("failed to parse input module: {e}")))?;
     let mut module = loader.module();
 
     let (output_vars, locations, builtins) = collect_output_locations(&module);
@@ -142,8 +143,12 @@ pub fn deduplicate_stage_output_locations(spirv: &[u32]) -> Result<NormalizeOutp
         .iter()
         .filter(|inst| {
             !(inst.class.opcode == Op::Decorate
-                && as_id_ref(inst.operands.first().unwrap()).is_some_and(|id| assigned.contains_key(&id))
-                && matches!(inst.operands.get(1), Some(Operand::Decoration(Decoration::Location))))
+                && as_id_ref(inst.operands.first().unwrap())
+                    .is_some_and(|id| assigned.contains_key(&id))
+                && matches!(
+                    inst.operands.get(1),
+                    Some(Operand::Decoration(Decoration::Location))
+                ))
         })
         .cloned()
         .collect();
@@ -210,7 +215,9 @@ mod tests {
         b.decorate(out_z, Decoration::Component, [Operand::LiteralBit32(2)]);
 
         let ftype = b.type_function(void, vec![]);
-        let func = b.begin_function(void, None, FunctionControl::NONE, ftype).unwrap();
+        let func = b
+            .begin_function(void, None, FunctionControl::NONE, ftype)
+            .unwrap();
         b.entry_point(ExecutionModel::Vertex, func, "main", []);
         b.begin_block(None).unwrap();
         b.ret().unwrap();

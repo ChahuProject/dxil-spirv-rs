@@ -104,7 +104,10 @@ fn scan() -> ExitCode {
             .output();
         let Ok(out) = out else { continue };
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let line = stdout.lines().find(|l| l.starts_with("__SCAN__|")).unwrap_or("");
+        let line = stdout
+            .lines()
+            .find(|l| l.starts_with("__SCAN__|"))
+            .unwrap_or("");
         if line.is_empty() {
             crashed += 1;
             continue;
@@ -188,7 +191,11 @@ fn scan_child(rel: &str) -> ExitCode {
     let ga = glsl_compiles(&out.spirv) == "OK";
     // HLSL: only worth compiling if the module changed or it is known to fail.
     let hb = hlsl_compiles(&spirv) == "OK";
-    let ha = if rew > 0 { hlsl_compiles(&out.spirv) == "OK" } else { hb };
+    let ha = if rew > 0 {
+        hlsl_compiles(&out.spirv) == "OK"
+    } else {
+        hb
+    };
     println!("__SCAN__|{rel}|conv=ok|rew={rew}|gb={gb}|ga={ga}|hb={hb}|ha={ha}");
     ExitCode::SUCCESS
 }
@@ -198,7 +205,9 @@ fn convert_file(path: &str) -> Result<Vec<u32>, String> {
     let parsed = dxil_spirv::ParsedBlob::parse(&blob).map_err(|e| format!("parse: {e}"))?;
     let converter = dxil_spirv::Converter::new(&parsed).map_err(|e| format!("new: {e}"))?;
     converter.run().map_err(|e| format!("run: {e}"))?;
-    converter.compiled_spirv().map_err(|e| format!("spirv: {e}"))
+    converter
+        .compiled_spirv()
+        .map_err(|e| format!("spirv: {e}"))
 }
 
 fn walk_dir(dir: &std::path::Path) -> Vec<String> {
