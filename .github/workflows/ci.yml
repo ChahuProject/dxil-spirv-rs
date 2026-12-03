@@ -24,6 +24,7 @@ env:
   RUST_BACKTRACE: short
   # Share one Cargo home across steps and enable incremental-friendly caching.
   CARGO_INCREMENTAL: 0
+  SCCACHE_GHA_ENABLED: "true"
 
 jobs:
   # Path detection (always runs, <15s). Decides whether the Rust jobs below
@@ -35,10 +36,10 @@ jobs:
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Detect changed paths
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -50,6 +51,8 @@ jobs:
               - 'dxil-spirv/**'
               - 'dxil-spirv-sys/**'
               - 'dxil-spirv-tests/**'
+              - 'tools/**'
+              - '.pengj-templates/test-partitions.toml'
               # CI config itself: a workflow change must always be validated.
               - '.github/workflows/**'
 
@@ -61,7 +64,7 @@ jobs:
     needs: paths
     if: needs.paths.outputs.rust == 'true'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -84,7 +87,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -97,14 +100,17 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libclang-dev clang
+          sudo apt-get install -y --no-install-recommends cmake ninja-build libclang-dev clang
 
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
         run: brew install cmake ninja llvm
 
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
       - name: Cache cargo registry & git
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -117,14 +123,20 @@ jobs:
       # and are not tracked by Cargo's fingerprinting, so a restored target dir
       # can contain stale Rust .rlibs that reference C++ libraries which are
       # absent or at a different path — producing "unable to find library
-      # -ldxbc-spirv" link errors. Building fresh is slower but correct.
+      # -ldxbc-spirv" link errors. sccache accelerates Rust compilation safely
+      # without caching stale CMake build directories.
 
       - name: Clippy
+        env:
+          RUSTC_WRAPPER: sccache
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: Show sccache stats
+        if: always()
+        run: sccache --show-stats
+
   # Full build + test. This is the only job that pays the C++ (CMake) build
-  # cost, and it caches the target directory aggressively so repeat runs on
-  # an unchanged Cargo.lock reuse the compiled dxil-spirv static library.
+  # cost, and sccache accelerates Rust crate compilation across runs.
   build-test:
     name: build & test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -136,7 +148,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -147,14 +159,17 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libclang-dev clang
+          sudo apt-get install -y --no-install-recommends cmake ninja-build libclang-dev clang
 
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
         run: brew install cmake ninja llvm
 
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
       - name: Cache cargo registry & git
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -165,13 +180,21 @@ jobs:
       # We do NOT cache `target/` (see clippy job): the CMake-produced C++
       # static libraries under target/.../dxil-spirv-sys-*/out are invisible to
       # Cargo's fingerprinting, so a restored target/ links against missing or
-      # relocated C++ archives. Building fresh keeps the link step correct.
+      # relocated C++ archives. Building fresh with sccache keeps linking safe.
 
       # Build and test in one invocation's target dir so the C++ library and
       # Rust deps are compiled once. --workspace --all-targets covers lib,
       # bins, tests and examples without a second compile pass.
       - name: Build
+        env:
+          RUSTC_WRAPPER: sccache
         run: cargo build --workspace --all-targets --verbose
 
       - name: Test
+        env:
+          RUSTC_WRAPPER: sccache
         run: cargo test --workspace --verbose
+
+      - name: Show sccache stats
+        if: always()
+        run: sccache --show-stats

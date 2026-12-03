@@ -1,0 +1,54 @@
+# PENGJ_TEMPLATE_START
+# .pengj-templates/test-partitions.toml —— 声明式测试分区（本机与 CI 唯一事实源）
+#
+# 【本块由模板托管】update 只替换 START/END 之间的说明，块以下的配置归项目所有，永不被覆盖。
+#
+# 工作方式：
+#   - 本机：`just test-part <分区名>` / `just test-affected` / `just list-partitions`
+#   - CI：`pengj-templates-cli test-part plan --format gha-matrix` 读取 `Cargo.toml` 反向依赖图，
+#     自动计算受影响分区并以并行矩阵调度。
+#   - 零配置默认：下方若未声明任何 `[[partition]]`，所有非排除工作区包自动归入单个 `default` 分区。
+#   - 新增兜底：未在下方显式登记的新 crate 会自动归入 `fallback_partition` 并输出告警，防止漏测。
+#
+# 每个 `[[partition]]` 可用字段：
+#   name              —— 分区唯一标识（同步显示在 CI job 名中）
+#   description       —— 可选说明
+#   packages          —— 本分区包含的 Cargo 包名列表
+#   features          —— 可选，通过 `--features` 透传的特性列表
+#   prebuild_packages —— 可选，测试前需 `cargo build -p` 预构建的包（如 cdylib）
+#   probe             —— 可选，前置探针 `{ package = "...", test = "..." }`
+#   apt_packages      —— 可选，Linux CI 仅在本分区按需安装的 apt 系统包（如 Mesa / Vulkan）
+#   env               —— 可选，本分区运行期注入的环境变量表
+# PENGJ_TEMPLATE_END
+
+# 从 nextest 中排除的包：hlsl-compat-inspect 为离线扫描 CLI 工具
+exclude_from_tests = ["hlsl-compat-inspect"]
+
+# 改动命中以下路径时强制全量跑完所有分区
+full_run_paths = [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    ".pengj-templates/test-partitions.toml",
+    ".github/workflows/ci.yml",
+]
+
+fallback_partition = "wrapper"
+
+[[partition]]
+name = "sys"
+description = "底层 C++ dxil-spirv 静态库构建与 FFI 绑定测试"
+packages = ["dxil-spirv-sys"]
+apt_packages = ["cmake", "ninja-build", "libclang-dev", "clang"]
+
+[[partition]]
+name = "wrapper"
+description = "安全 Rust 封装层与 HLSL 兼容改写单元测试"
+packages = ["dxil-spirv"]
+apt_packages = ["cmake", "ninja-build", "libclang-dev", "clang"]
+
+[[partition]]
+name = "e2e"
+description = "着色器转换与 HLSL 兼容性端到端集成测试套件"
+packages = ["dxil-spirv-tests"]
+apt_packages = ["cmake", "ninja-build", "libclang-dev", "clang"]

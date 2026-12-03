@@ -18,8 +18,8 @@
 #![cfg(feature = "non-upstream-hlsl-compat")]
 
 use dxil_spirv::non_upstream::hlsl_compat;
-use spirv_cross2::compile::hlsl::HlslShaderModel;
 use spirv_cross2::compile::CompilableTarget;
+use spirv_cross2::compile::hlsl::HlslShaderModel;
 use spirv_cross2::targets::Hlsl;
 use spirv_cross2::{Compiler, Module};
 use std::path::Path;
@@ -34,7 +34,9 @@ fn convert_dxil(rel: &str) -> Result<Vec<u32>, String> {
     let parsed = dxil_spirv::ParsedBlob::parse(&blob).map_err(|e| format!("parse: {e}"))?;
     let converter = dxil_spirv::Converter::new(&parsed).map_err(|e| format!("new: {e}"))?;
     converter.run().map_err(|e| format!("run: {e}"))?;
-    converter.compiled_spirv().map_err(|e| format!("spirv: {e}"))
+    converter
+        .compiled_spirv()
+        .map_err(|e| format!("spirv: {e}"))
 }
 
 fn hlsl_ok(spirv: &[u32]) -> bool {
@@ -108,7 +110,10 @@ fn target_shaders_compile_to_hlsl_after_normalization() {
 fn noop_on_clean_modules() {
     // Shaders without stride-4 cbuffer views: the pass must return the input
     // words verbatim (idempotent no-op).
-    for rel in ["alloca-opts/double-array-load.dxil", "alloca-opts/bad-stride.dxil"] {
+    for rel in [
+        "alloca-opts/double-array-load.dxil",
+        "alloca-opts/bad-stride.dxil",
+    ] {
         let path = workspace_root().join("tests/shaders").join(rel);
         if !path.exists() {
             eprintln!("skipping {rel}: not compiled");
@@ -133,7 +138,10 @@ fn alloca_opts_never_regress() {
         if path.extension().and_then(|e| e.to_str()) != Some("dxil") {
             continue;
         }
-        let rel = format!("alloca-opts/{}", path.file_name().unwrap().to_string_lossy());
+        let rel = format!(
+            "alloca-opts/{}",
+            path.file_name().unwrap().to_string_lossy()
+        );
         let spirv = convert_dxil(&rel).expect("convert");
         let before_ok = hlsl_ok(&spirv);
         let before_glsl = glsl_ok(&spirv);
@@ -150,5 +158,8 @@ fn alloca_opts_never_regress() {
         );
         checked += 1;
     }
-    assert!(checked >= 10, "expected to check >= 10 shaders, checked {checked}");
+    assert!(
+        checked >= 10,
+        "expected to check >= 10 shaders, checked {checked}"
+    );
 }

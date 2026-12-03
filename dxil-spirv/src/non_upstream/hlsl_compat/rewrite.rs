@@ -89,12 +89,7 @@ fn find_vec4_of(module: &Module, scalar_type: u32) -> Option<u32> {
 /// the module, so appending is safe. (An earlier revision inserted before the
 /// first `OpVariable`; that broke modules where the u32 type is declared
 /// *after* some variables.)
-fn push_u32_constant(
-    module: &mut Module,
-    alloc: &mut IdAlloc,
-    u32_type: u32,
-    value: u32,
-) -> u32 {
+fn push_u32_constant(module: &mut Module, alloc: &mut IdAlloc, u32_type: u32, value: u32) -> u32 {
     let id = alloc.alloc();
     let inst = Instruction::new(
         Op::Constant,
@@ -131,12 +126,7 @@ fn resolve_u32_const(module: &Module, u32_type: u32, const_id: u32) -> Option<u3
 
 /// Resolves (or creates) a `u32` constant with the given value, reusing an
 /// existing one if present.
-fn ensure_u32_constant(
-    module: &mut Module,
-    alloc: &mut IdAlloc,
-    u32_type: u32,
-    value: u32,
-) -> u32 {
+fn ensure_u32_constant(module: &mut Module, alloc: &mut IdAlloc, u32_type: u32, value: u32) -> u32 {
     if let Some(existing) = module.types_global_values.iter().find_map(|inst| {
         if inst.class.opcode == Op::Constant && inst.result_type == Some(u32_type) {
             match inst.operands.first() {
@@ -155,9 +145,10 @@ fn ensure_u32_constant(
 
 /// Locates the `OpVariable` instruction for `var_id` in the global scope.
 fn find_variable_pos(module: &Module, var_id: u32) -> Option<usize> {
-    module.types_global_values.iter().position(|inst| {
-        inst.class.opcode == Op::Variable && inst.result_id == Some(var_id)
-    })
+    module
+        .types_global_values
+        .iter()
+        .position(|inst| inst.class.opcode == Op::Variable && inst.result_id == Some(var_id))
 }
 
 /// Builds the replacement wrapper type for an in-place rewrite:
@@ -191,7 +182,11 @@ fn build_vec4_wrapper_type(
     let mut vec4_to_move: Option<Instruction> = None;
     let vec4_type = match find_vec4_of(module, scalar_type) {
         Some(t) => {
-            if let Some(p) = module.types_global_values.iter().position(|i| i.result_id == Some(t)) {
+            if let Some(p) = module
+                .types_global_values
+                .iter()
+                .position(|i| i.result_id == Some(t))
+            {
                 if p > var_pos {
                     // Move the existing TypeVector before the variable so the
                     // newly inserted TypeArray (which references it) stays
@@ -458,8 +453,8 @@ pub fn apply(module: &mut Module, targets: &[CbufferTarget]) -> Result<usize, Hl
     let mut static_index_value: HashMap<(usize, usize, usize), u32> = HashMap::new();
     for target in targets {
         for ac in &target.accesses {
-            let inst = &module.functions[ac.function_idx].blocks[ac.block_idx].instructions
-                [ac.inst_idx];
+            let inst =
+                &module.functions[ac.function_idx].blocks[ac.block_idx].instructions[ac.inst_idx];
             if let Some(Operand::IdRef(idx_id)) = inst.operands.get(2) {
                 if let Some(value) = resolve_u32_const(module, u32_type, *idx_id) {
                     static_values.insert(value);

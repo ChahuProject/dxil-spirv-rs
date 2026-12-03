@@ -31,7 +31,7 @@ mod rewrite;
 
 pub use detect::{AccessUse, CbufferTarget, Skipped, Stride4View, Vec4Alias};
 pub use error::HlslCompatError;
-pub use ir::{analyze, ModuleInfo, ScalarKind, Variable};
+pub use ir::{ModuleInfo, ScalarKind, Variable, analyze};
 pub use location::deduplicate_stage_output_locations;
 
 use rspirv::binary::Assemble;
@@ -69,9 +69,8 @@ pub struct NormalizeOutput {
 /// and MSL decompilation results are unaffected.
 pub fn vec4_align_cbuffers(spirv: &[u32]) -> Result<NormalizeOutput, HlslCompatError> {
     let mut loader = rspirv::dr::Loader::new();
-    rspirv::binary::parse_words(spirv, &mut loader).map_err(|e| {
-        HlslCompatError::InvalidSpirv(format!("failed to parse input module: {e}"))
-    })?;
+    rspirv::binary::parse_words(spirv, &mut loader)
+        .map_err(|e| HlslCompatError::InvalidSpirv(format!("failed to parse input module: {e}")))?;
     let mut module = loader.module();
 
     let info = ir::analyze(&module);

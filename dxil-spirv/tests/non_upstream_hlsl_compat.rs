@@ -65,7 +65,11 @@ fn build_dual_view() -> (Vec<u32>, ModuleIds) {
         Decoration::ArrayStride,
         [Operand::LiteralBit32(4)],
     );
-    b.decorate(arr_vec4, Decoration::ArrayStride, [Operand::LiteralBit32(16)]);
+    b.decorate(
+        arr_vec4,
+        Decoration::ArrayStride,
+        [Operand::LiteralBit32(16)],
+    );
     for var in [var_scalar, var_vec4] {
         b.decorate(var, Decoration::DescriptorSet, [Operand::LiteralBit32(0)]);
         b.decorate(var, Decoration::Binding, [Operand::LiteralBit32(0)]);
@@ -121,9 +125,7 @@ fn build_single_view_static() -> (Vec<u32>, u32) {
         .unwrap();
     b.begin_block(None).unwrap();
     let ptr_f32 = b.type_pointer(None, StorageClass::Uniform, f32);
-    let ac = b
-        .access_chain(ptr_f32, None, var, [c0, c5])
-        .unwrap();
+    let ac = b.access_chain(ptr_f32, None, var, [c0, c5]).unwrap();
     let _ = b.load(f32, None, ac, None, []).unwrap();
     b.ret().unwrap();
     b.end_function().unwrap();
@@ -167,9 +169,7 @@ fn build_vec4_declared_after_var() -> (Vec<u32>, u32) {
         .unwrap();
     b.begin_block(None).unwrap();
     let ptr_f32 = b.type_pointer(None, StorageClass::Uniform, f32);
-    let ac = b
-        .access_chain(ptr_f32, None, var, [c0, c5])
-        .unwrap();
+    let ac = b.access_chain(ptr_f32, None, var, [c0, c5]).unwrap();
     let _ = b.load(f32, None, ac, None, []).unwrap();
     b.ret().unwrap();
     b.end_function().unwrap();
@@ -205,9 +205,7 @@ fn build_clean() -> Vec<u32> {
         .unwrap();
     b.begin_block(None).unwrap();
     let ptr_f32 = b.type_pointer(None, StorageClass::Uniform, f32);
-    let ac = b
-        .access_chain(ptr_f32, None, var, [c0, c0])
-        .unwrap();
+    let ac = b.access_chain(ptr_f32, None, var, [c0, c0]).unwrap();
     let _ = b.load(f32, None, ac, None, []).unwrap();
     b.ret().unwrap();
     b.end_function().unwrap();
@@ -343,7 +341,11 @@ fn in_place_rewrite_static_index() {
         .iter()
         .map(|i| constant_value(&module, *i).unwrap_or(u32::MAX))
         .collect();
-    assert_eq!(values, vec![0, 1, 1], "static [0, 5] split into [0, 5/4, 5%4]");
+    assert_eq!(
+        values,
+        vec![0, 1, 1],
+        "static [0, 5] split into [0, 5/4, 5%4]"
+    );
 }
 
 /// Regression: with a **lone** scalar view the module may have no `float4`
@@ -379,7 +381,10 @@ fn in_place_rewrite_types_defined_before_use() {
     assert!(!type_arrays.is_empty(), "rewrite must emit a TypeArray");
 
     for (array_pos, component_id, len_id) in type_arrays {
-        let component_pos = pos.get(&component_id).copied().expect("component type defined");
+        let component_pos = pos
+            .get(&component_id)
+            .copied()
+            .expect("component type defined");
         assert!(
             component_pos < array_pos,
             "component type (id {component_id}) must precede its TypeArray at {array_pos}"
@@ -438,7 +443,10 @@ fn in_place_rewrite_moves_vec4_declared_after_variable() {
     }
     assert!(!type_arrays.is_empty(), "rewrite must emit a TypeArray");
     for (array_pos, component_id, len_id) in type_arrays {
-        let component_pos = pos.get(&component_id).copied().expect("component type defined");
+        let component_pos = pos
+            .get(&component_id)
+            .copied()
+            .expect("component type defined");
         assert!(
             component_pos < array_pos,
             "component type (id {component_id}) must precede its TypeArray at {array_pos}"

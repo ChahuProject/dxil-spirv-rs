@@ -250,10 +250,9 @@ fn collect_accesses(
                         continue;
                     };
                     if id == view.var_id {
-                        let is_ac_base = matches!(
-                            inst.class.opcode,
-                            Op::AccessChain | Op::InBoundsAccessChain
-                        ) && pos == 0;
+                        let is_ac_base =
+                            matches!(inst.class.opcode, Op::AccessChain | Op::InBoundsAccessChain)
+                                && pos == 0;
                         if !is_ac_base {
                             return None;
                         }
