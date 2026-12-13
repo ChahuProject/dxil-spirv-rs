@@ -1,23 +1,8 @@
+# [ON-DEMAND MANUAL CI] Automatic push/PR triggers are disabled because iterative verification runs on the Warm DevBox Pool (`live-desktop.yml` / `devbox`). Keep this workflow active so agents and humans can trigger full verification on demand via `gh workflow run ci.yml`.
 name: CI
 
 on:
-  # Direct pushes to main: skip the entire workflow for documentation-only
-  # changes. CI only matters when Rust code or CI config itself changed.
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - 'README.md'
-      - 'README.zh-CN.md'
-      - '.agents/**'
-      - 'LICENSE-*'
-  # Pull requests: do NOT use paths-ignore here. If every job were skipped by
-  # path filters, required checks would stay stuck in "pending" forever (a
-  # known GitHub limitation). Instead the always-run `paths` job below detects
-  # which paths changed, and the heavy jobs skip themselves explicitly —
-  # leaving `paths` itself as the green, mergeable check.
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -34,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      rust: ${{ steps.filter.outputs.rust }}
+      rust: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.rust }}
     steps:
       - uses: actions/checkout@v7
 
