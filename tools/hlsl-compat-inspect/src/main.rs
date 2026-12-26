@@ -1,23 +1,9 @@
-//! Experimental / reproduction tool for the non-upstream hlsl-compat
-//! extension. Not part of the published crates and not run in CI.
-//!
-//! Commands:
-//!
-//! * `dump <shader.dxbc|shader.dxil>` — convert and print every Uniform block
-//!   type tree (shows the scalar view / vec4 alias duality).
-//! * `repro <shader.dxbc|shader.dxil>` — convert, run `vec4_align_cbuffers`,
-//!   and report spirv-cross2 HLSL compile success before/after.
-//!
-//! See `docs/non-upstream/hlsl-compat-rationale.md` for how these commands
-//! support the reproduction steps documented there.
-
 use dxil_spirv::non_upstream::hlsl_compat::ir as hc_ir;
 use rspirv::spirv::{Op, StorageClass};
 use spirv_cross2::compile::CompilableTarget;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    // Subprocess mode for `scan`: the parent sets this env var per shader.
     if let Ok(rel) = std::env::var("HLCI_SCAN_SHADER") {
         return scan_child(&rel);
     }
@@ -64,11 +50,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// Full-suite scan (subprocess-isolated per shader).
-///
-/// Parent walks `tests/shaders` and spawns a child per `.dxil` that converts,
-/// runs the pass, and reports before/after compile status. Summarizes:
-/// rewritten count, GLSL regressions, HLSL before/after failure counts.
 fn scan() -> ExitCode {
     const CHILD_ENV: &str = "HLCI_SCAN_SHADER";
     if let Ok(rel) = std::env::var(CHILD_ENV) {
@@ -113,8 +94,7 @@ fn scan() -> ExitCode {
             continue;
         }
         let parts: Vec<&str> = line.split('|').collect();
-        // __SCAN__|rel|conv=ok|rew=N|gb=ok|ga=ok|hb=ok|ha=ok
-        // or __SCAN__|rel|conv=fail|...
+
         if parts[2].starts_with("conv=fail") {
             converted_fail += 1;
             continue;
@@ -189,7 +169,7 @@ fn scan_child(rel: &str) -> ExitCode {
     let rew = out.rewritten;
     let gb = glsl_compiles(&spirv) == "OK";
     let ga = glsl_compiles(&out.spirv) == "OK";
-    // HLSL: only worth compiling if the module changed or it is known to fail.
+
     let hb = hlsl_compiles(&spirv) == "OK";
     let ha = if rew > 0 {
         hlsl_compiles(&out.spirv) == "OK"
@@ -230,8 +210,6 @@ fn walk_dir(dir: &std::path::Path) -> Vec<String> {
     out
 }
 
-/// Temporary debugging: print every access chain rooted at each Uniform var
-/// and every instruction referencing the chain results.
 fn debug(spirv: &[u32]) -> ExitCode {
     use rspirv::dr::Operand;
     let module = match rspirv_parse(spirv) {
@@ -278,7 +256,7 @@ fn debug(spirv: &[u32]) -> ExitCode {
             }
         }
     }
-    // All references to every access chain result (first 60)
+
     println!("--- references to access chain results ---");
     let mut n = 0;
     for func in &module.functions {
@@ -286,7 +264,6 @@ fn debug(spirv: &[u32]) -> ExitCode {
             for inst in &block.instructions {
                 for (pos, op) in inst.operands.iter().enumerate() {
                     if let Operand::IdRef(id) = op {
-                        // is `id` an access chain result?
                         let is_ac = module.functions.iter().any(|f| {
                             f.blocks.iter().any(|b| {
                                 b.instructions.iter().any(|i| {
@@ -373,7 +350,6 @@ fn dump(spirv: &[u32]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Prints a struct type tree with member offsets / array strides.
 fn print_struct(
     module: &rspirv::dr::Module,
     info: &hc_ir::ModuleInfo,
@@ -395,7 +371,6 @@ fn print_struct(
     }
 }
 
-/// Describes a type id as a string (float/int/vector/array with stride).
 fn describe_type(module: &rspirv::dr::Module, info: &hc_ir::ModuleInfo, type_id: u32) -> String {
     if let Some(w) = info.float_width.get(&type_id) {
         return format!("float{w}");
@@ -468,7 +443,7 @@ fn repro(spirv: &[u32]) -> ExitCode {
             );
             print_struct(&m, &info, var.struct_type, 1);
         }
-        // Print all ids referenced but never defined (dangling refs).
+
         let mut defined: std::collections::HashSet<u32> = Default::default();
         let mut referenced: Vec<(String, u32)> = vec![];
         for inst in &m.types_global_values {
@@ -536,7 +511,7 @@ fn repro(spirv: &[u32]) -> ExitCode {
         if n == 0 {
             println!("  none");
         }
-        // Disassemble everything (module is small).
+
         use rspirv::binary::Disassemble;
         println!("--- full disassembly (after pass) ---");
         let text = m.disassemble();

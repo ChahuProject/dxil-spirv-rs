@@ -1,22 +1,14 @@
-//! RAII wrapper around `dxil_spv_parsed_blob`.
-
 use crate::error::{Error, Result, check};
 use crate::stage::ShaderStage;
 use dxil_spirv_sys as sys;
 use std::ffi::{CStr, CString};
 
-/// A parsed DXIL/DXBC shader blob.
-///
-/// Owns the underlying `dxil_spv_parsed_blob` handle and frees it on drop.
-/// Construct via [`ParsedBlob::parse`] (full container or raw bitcode) or
-/// [`ParsedBlob::parse_reflection`].
 #[derive(Debug)]
 pub struct ParsedBlob {
     pub(crate) handle: sys::dxil_spv_parsed_blob,
 }
 
 impl ParsedBlob {
-    /// Parse a shader blob (DXBC container or raw DXIL bitcode).
     pub fn parse(data: &[u8]) -> Result<Self> {
         if data.is_empty() {
             return Err(Error::EmptyInput);
@@ -31,10 +23,6 @@ impl ParsedBlob {
         Ok(Self { handle })
     }
 
-    /// Parse a shader blob with reflection information preserved.
-    ///
-    /// Use this when the blob will later be passed to
-    /// [`crate::Converter::new_with_reflection`].
     pub fn parse_reflection(data: &[u8]) -> Result<Self> {
         if data.is_empty() {
             return Err(Error::EmptyInput);
@@ -50,13 +38,11 @@ impl ParsedBlob {
         Ok(Self { handle })
     }
 
-    /// Returns the shader stage of the (first) entry point.
     pub fn shader_stage(&self) -> ShaderStage {
         let raw = unsafe { sys::dxil_spv_parsed_blob_get_shader_stage(self.handle) };
         ShaderStage::from(raw)
     }
 
-    /// Returns the number of entry points in this blob.
     pub fn num_entry_points(&self) -> Result<u32> {
         let mut count = 0u32;
         let result =
@@ -65,8 +51,6 @@ impl ParsedBlob {
         Ok(count)
     }
 
-    /// Returns the shader stage for the entry point with the given demangled
-    /// name. Returns [`ShaderStage::Unknown`] if the entry is not found.
     pub fn shader_stage_for_entry(&self, entry: &str) -> Result<ShaderStage> {
         let c_entry = CString::new(entry).map_err(|_| Error::InvalidString)?;
         let raw = unsafe {
@@ -75,8 +59,6 @@ impl ParsedBlob {
         Ok(ShaderStage::from(raw))
     }
 
-    /// Returns the index of the entry point with the given demangled name,
-    /// or `None` if not found.
     pub fn entry_index_by_name(&self, entry: &str) -> Result<Option<u32>> {
         let c_entry = CString::new(entry).map_err(|_| Error::InvalidString)?;
         let mut index = 0u32;
@@ -94,7 +76,6 @@ impl ParsedBlob {
         }
     }
 
-    /// Returns the mangled name of the entry point at `index`.
     pub fn entry_point_name(&self, index: u32) -> Result<String> {
         let mut ptr: *const std::os::raw::c_char = std::ptr::null();
         let result =
@@ -108,7 +89,6 @@ impl ParsedBlob {
             .into_owned())
     }
 
-    /// Returns the demangled name of the entry point at `index`.
     pub fn entry_point_demangled_name(&self, index: u32) -> Result<String> {
         let mut ptr: *const std::os::raw::c_char = std::ptr::null();
         let result = unsafe {
@@ -123,9 +103,6 @@ impl ParsedBlob {
             .into_owned())
     }
 
-    /// Returns the disassembled LLVM IR as a UTF-8 string.
-    ///
-    /// Only available for DXIL blobs; legacy DXBC blobs do not carry IR.
     pub fn disassembled_ir(&self) -> Result<String> {
         let mut ptr: *const std::os::raw::c_char = std::ptr::null();
         let result =
@@ -139,7 +116,6 @@ impl ParsedBlob {
             .into_owned())
     }
 
-    /// Returns the raw LLVM bitcode for the blob.
     pub fn raw_ir(&self) -> Result<Vec<u8>> {
         let mut data: *const std::os::raw::c_void = std::ptr::null();
         let mut size = 0usize;
@@ -153,21 +129,10 @@ impl ParsedBlob {
         Ok(bytes.to_vec())
     }
 
-    /// Dump the LLVM IR to stdout. For debugging.
     pub fn dump_llvm_ir(&self) {
         unsafe { sys::dxil_spv_parsed_blob_dump_llvm_ir(self.handle) };
     }
 
-    // ── Resource scanning ───────────────────────────────────────────────
-
-    /// Scan all resources in the blob, invoking the provided callbacks for
-    /// each SRV, sampler, CBV, and UAV found.
-    ///
-    /// This is a convenience API for introspection before conversion. The
-    /// callbacks receive the D3D binding description and may return `Some`
-    /// with a Vulkan binding to remap, or `None` to leave unchanged.
-    ///
-    /// The callbacks are called synchronously on the current thread.
     pub fn scan_resources<S, M, C, U>(
         &self,
         mut srv: S,
@@ -189,9 +154,6 @@ impl ParsedBlob {
             + Send
             + 'static,
     {
-        // We reuse the same double-boxing trampoline pattern as the
-        // converter remappers, but with a simpler scope: the callbacks are
-        // only alive for the duration of this call.
         use crate::remapper::{CbvRemapper, SamplerRemapper, SrvRemapper, UavRemapper};
 
         type SrvBox = Box<
@@ -220,10 +182,7 @@ impl ParsedBlob {
         let (_cbv_holder, cbv_cb, cbv_ud) = CbvRemapper::register(cbv_boxed);
         let (_uav_holder, uav_cb, uav_ud) = UavRemapper::register(uav_boxed);
 
-        // The C API takes four separate userdata pointers, but our
-        // trampoline uses a single userdata. We need to pack all four into
-        // a single struct.
-        #[allow(dead_code)] // Fields are read by C code, not Rust
+        #[allow(dead_code)]
         struct ScanUserdata {
             srv: *mut std::ffi::c_void,
             sampler: *mut std::ffi::c_void,
@@ -249,7 +208,6 @@ impl ParsedBlob {
             )
         };
 
-        // Keep holders alive until the C call completes.
         drop(_srv_holder);
         drop(_sampler_holder);
         drop(_cbv_holder);
@@ -258,19 +216,10 @@ impl ParsedBlob {
         check(result)
     }
 
-    // ── RDAT subobjects (DXR) ───────────────────────────────────────────
-
-    /// Returns the number of RDAT subobjects embedded in this blob.
-    ///
-    /// RDAT (Runtime Data) is used for DXR (raytracing) state objects.
-    /// Returns 0 for non-raytracing blobs.
     pub fn num_rdat_subobjects(&self) -> u32 {
         unsafe { sys::dxil_spv_parsed_blob_get_num_rdat_subobjects(self.handle) }
     }
 
-    /// Extract the RDAT subobject at `index`.
-    ///
-    /// Returns `None` if the index is out of range.
     pub fn rdat_subobject(&self, index: u32) -> Option<crate::binding::RdatSubobject> {
         if index >= self.num_rdat_subobjects() {
             return None;
@@ -328,11 +277,6 @@ impl ParsedBlob {
         })
     }
 
-    // ── Work Graphs / mesh node (SM6.8) ─────────────────────────────────
-
-    /// Get the node input data for a Work Graphs entry point.
-    ///
-    /// Only valid for SM6.8+ Work Graphs shaders.
     pub fn entry_point_node_input(&self, index: u32) -> Result<crate::binding::NodeInputData> {
         let mut raw = sys::dxil_spv_node_input_data::default();
         let result = unsafe {
@@ -342,7 +286,6 @@ impl ParsedBlob {
         Ok(crate::binding::NodeInputData::from(raw))
     }
 
-    /// Get the number of node outputs for a Work Graphs entry point.
     pub fn entry_point_num_node_outputs(&self, index: u32) -> Result<u32> {
         let mut count = 0u32;
         let result = unsafe {
@@ -356,7 +299,6 @@ impl ParsedBlob {
         Ok(count)
     }
 
-    /// Get the node output data for a Work Graphs entry point.
     pub fn entry_point_node_output(
         &self,
         index: u32,
@@ -384,6 +326,4 @@ impl Drop for ParsedBlob {
     }
 }
 
-// The upstream handle is reference-counted / owned per-instance; it is safe to
-// move across threads but not to access concurrently without external sync.
 unsafe impl Send for ParsedBlob {}

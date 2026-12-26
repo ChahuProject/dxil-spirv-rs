@@ -1,32 +1,3 @@
-//! NON-UPSTREAM EXTENSION — stage-output `Location` deduplication.
-//!
-//! **This module is not part of upstream dxil-spirv.** It is added by
-//! dxil-spirv-rs and only exists when the `non-upstream-hlsl-compat` crate
-//! feature is enabled (off by default).
-//!
-//! # Why this exists
-//!
-//! D3D allows multiple shader outputs to share a single output register by
-//! packing disjoint component masks (`o0.xy` + `o0.z`). dxbc-spirv / dxil-spirv
-//! translate such outputs into separate SPIR-V variables that share the same
-//! `Location` (distinguished by `Component` decorations) — valid SPIR-V that
-//! Vulkan consumers handle correctly.
-//!
-//! The spirv-cross2 **HLSL** backend, however, cannot express shared
-//! locations: HLSL semantics have no component concept, so it emits duplicate
-//! semantics (e.g. two `TEXCOORD0` outputs) and DXC rejects the result with
-//! `error: Semantic 'TEXCOORD' overlap at 0.`
-//!
-//! [`deduplicate_stage_output_locations`] relocates every colliding output
-//! variable to the next free `Location`, producing unique semantics that the
-//! HLSL backend (and DXC) can consume. Semantics *names* change (they are
-//! derived from `Location`), but the data layout and program behavior are
-//! untouched — this pass exists for **display / re-compilation** pipelines
-//! only, never for Vulkan execution.
-//!
-//! The pass is **idempotent** and a **no-op** for modules without location
-//! collisions (the input words are returned unchanged).
-
 use super::NormalizeOutput;
 use super::error::HlslCompatError;
 use super::ir::as_id_ref;
@@ -35,8 +6,6 @@ use rspirv::dr::{Instruction, Module, Operand};
 use rspirv::spirv::{Decoration, Op, StorageClass};
 use std::collections::{HashMap, HashSet};
 
-/// Output variables (storage class `Output`), their `Location` decorations,
-/// and the set of variables decorated `BuiltIn` (system values).
 fn collect_output_locations(module: &Module) -> (Vec<u32>, HashMap<u32, u32>, HashSet<u32>) {
     let mut output_vars = Vec::new();
     let mut locations = HashMap::new();
@@ -82,17 +51,6 @@ fn collect_output_locations(module: &Module) -> (Vec<u32>, HashMap<u32, u32>, Ha
     (output_vars, locations, builtins)
 }
 
-/// Non-upstream extension: relocates colliding stage-output variables so every
-/// user output has a unique `Location`.
-///
-/// * **Input**: any SPIR-V words. Not a SPIR-V module → error.
-/// * **Output**: the same module with every `Location` shared by more than one
-///   output variable reassigned to the next free location (in variable
-///   declaration order; the first variable at a location keeps it). `BuiltIn`
-///   outputs (e.g. `SV_Position`) are never touched.
-/// * **No-op**: modules without collisions are returned verbatim.
-///
-/// [`NormalizeOutput::rewritten`] reports how many variables were relocated.
 pub fn deduplicate_stage_output_locations(
     spirv: &[u32],
 ) -> Result<NormalizeOutput, HlslCompatError> {
@@ -103,7 +61,6 @@ pub fn deduplicate_stage_output_locations(
 
     let (output_vars, locations, builtins) = collect_output_locations(&module);
 
-    // First variable at each location keeps it; later ones are relocated.
     let mut mut_used: HashSet<u32> = locations
         .iter()
         .filter(|(var, _)| !builtins.contains(var))
@@ -120,9 +77,9 @@ pub fn deduplicate_stage_output_locations(
             continue;
         };
         if seen.insert(loc) {
-            continue; // first variable at this location keeps it
+            continue;
         }
-        // Collision: assign the next free location (≥ current max + 1).
+
         let new_loc = next_free(&mut_used);
         mut_used.insert(new_loc);
         assigned.insert(*var, new_loc);
@@ -136,8 +93,6 @@ pub fn deduplicate_stage_output_locations(
         });
     }
 
-    // Drop the old Location decorations of relocated variables, then append
-    // the new ones. All other annotations (Component, BuiltIn, …) are kept.
     let mut annotations: Vec<Instruction> = module
         .annotations
         .iter()
@@ -176,7 +131,6 @@ pub fn deduplicate_stage_output_locations(
     })
 }
 
-/// Smallest unused location at or above `max(used) + 1`.
 fn next_free(used: &HashSet<u32>) -> u32 {
     let mut candidate = used.iter().copied().max().unwrap_or(0) + 1;
     while used.contains(&candidate) {
@@ -195,8 +149,6 @@ mod tests {
         StorageClass,
     };
 
-    /// Builds a vertex module with two Output variables sharing Location 0
-    /// (packed register case: `o0.xy` + `o0.z`).
     fn build_collision_module() -> Vec<u32> {
         let mut b = Builder::new();
         b.memory_model(AddressingModel::Logical, MemoryModel::GLSL450);

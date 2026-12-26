@@ -1,15 +1,3 @@
-//! Trampoline layer that bridges C remapper callbacks to safe Rust closures.
-//!
-//! Each `*Remapper` type wraps a boxed `FnMut` closure and exposes:
-//! - [`into_raw_parts`] — converts the box into a `(fn pointer, userdata)`
-//!   pair suitable for the C API;
-//! - [`from_raw_parts`] — reconstructs the box when the converter is dropped,
-//!   ensuring the closure is freed exactly once.
-//!
-//! All trampolines catch panics with [`std::panic::catch_unwind`] and return
-//! `DXIL_SPV_FALSE` to the C side on panic, preventing unwinding across the
-//! FFI boundary.
-
 use crate::binding::{
     CbvVulkanBinding, D3dBinding, D3dShaderStageIo, D3dStreamOutput, D3dVertexInput,
     SrvVulkanBinding, UavD3dBinding, UavVulkanBinding, VulkanBinding, VulkanShaderStageIo,
@@ -28,41 +16,25 @@ macro_rules! define_remapper {
         d3d_safe = $d3d_safe:ty,
         vulkan_safe = $vulkan_safe:ty
     ) => {
-        /// Type-erased holder for a boxed remapper closure.
-        ///
-        /// Keeps the closure alive until the converter is dropped.
         pub(crate) struct $name {
-            /// Double-boxed closure. The outer box gives us a thin, stable
-            /// `*mut c_void` userdata pointer (a `Box<dyn FnMut>` is a fat
-            /// pointer and cannot be cast to `*mut c_void` directly).
             closure: Box<Box<$closure>>,
         }
 
         impl $name {
-            /// Wrap a boxed closure and produce the `(callback, userdata)`
-            /// pair to hand to the C API.
-            ///
-            /// The holder retains ownership of the closure; `userdata` points
-            /// at the (stable) outer box. Store the returned holder in the
-            /// converter before registering the callback.
             pub(crate) fn register(closure: Box<$closure>) -> (Self, $cb_ty, *mut c_void) {
                 let mut holder = Self {
                     closure: Box::new(closure),
                 };
-                // Thin pointer to the outer box's heap allocation.
+
                 let userdata = (&mut *holder.closure) as *mut Box<$closure> as *mut c_void;
                 (holder, Some(Self::trampoline), userdata)
             }
 
-            /// The `extern "C"` trampoline that C calls.
             extern "C" fn trampoline(
                 userdata: *mut c_void,
                 d3d: *const $d3d_raw,
                 vulkan: *mut $vulkan_raw,
             ) -> sys::dxil_spv_bool {
-                // Re-borrow the closure without taking ownership: userdata is
-                // a thin pointer to `Box<$closure>`; deref twice to reach the
-                // inner `dyn FnMut`.
                 let closure: &mut $closure = unsafe { &mut **(userdata as *mut Box<$closure>) };
                 let d3d = unsafe { &*d3d };
                 let vulkan = unsafe { &mut *vulkan };
@@ -164,10 +136,6 @@ define_remapper!(
     vulkan_safe = VulkanStreamOutput
 );
 
-/// Owns all remapper closures registered on a [`Converter`](crate::Converter).
-///
-/// Stored as an `Option<Box<…>>` inside the converter so that the closures
-/// are dropped before the underlying C converter handle is freed.
 #[derive(Default)]
 pub(crate) struct RemapperHolder {
     pub srv: Option<SrvRemapper>,

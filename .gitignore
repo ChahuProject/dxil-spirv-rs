@@ -9,3 +9,22 @@ Cargo.lock
 /tests/shaders/
 /tests/reference/
 /tests/shaders_manifest.txt
+
+# PENGJ_TEMPLATE_START
+# --- common layer ---
+
+/node_modules
+.env
+.env.*
+!.env.example
+*.log
+
+/.omo/run-continuation
+
+# --- agent layer ---
+
+# Agent client workspace links created by `pengj-templates-cli repo init`
+/.trae
+/.claude/skills
+/.workbuddy
+# PENGJ_TEMPLATE_END

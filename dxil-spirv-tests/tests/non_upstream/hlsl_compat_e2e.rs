@@ -1,20 +1,3 @@
-//! NON-UPSTREAM extension e2e tests for the hlsl-compat cbuffer normalization.
-//!
-//! These tests are **not** part of the upstream-facing test suite. They only
-//! run when the `non-upstream-hlsl-compat` feature is enabled:
-//!
-//! ```text
-//! cargo test -p dxil-spirv-tests --features non-upstream-hlsl-compat --test non_upstream::hlsl_compat_e2e
-//! ```
-//!
-//! Scope:
-//! * target shaders (previously failing HLSL) must compile to HLSL after the
-//!   pass;
-//! * shaders without stride-4 cbuffer views must be returned verbatim
-//!   (idempotent no-op);
-//! * no shader may regress: GLSL compilation must still succeed after the
-//!   pass.
-
 #![cfg(feature = "non-upstream-hlsl-compat")]
 
 use dxil_spirv::non_upstream::hlsl_compat;
@@ -58,9 +41,6 @@ fn glsl_ok(spirv: &[u32]) -> bool {
     compiler.compile(&options).is_ok()
 }
 
-/// Shaders whose HLSL compilation previously failed with the cbuffer layout
-/// error ("cannot be expressed with either HLSL packing layout or
-/// packoffset"). These must compile to HLSL after `vec4_align_cbuffers`.
 const TARGET_SHADERS: &[&str] = &[
     "alloca-opts/float4-array-load.dxil",
     "alloca-opts/float4-array-load.bindless.dxil",
@@ -80,7 +60,7 @@ fn target_shaders_compile_to_hlsl_after_normalization() {
     let mut skipped_total = 0;
     for rel in TARGET_SHADERS {
         let spirv = convert_dxil(rel).unwrap_or_else(|e| panic!("{rel}: {e}"));
-        // Sanity: these shaders must fail before the pass.
+
         if hlsl_ok(&spirv) {
             eprintln!("NOTE: {rel} already compiles to HLSL; keeping as regression guard");
         }
@@ -94,7 +74,7 @@ fn target_shaders_compile_to_hlsl_after_normalization() {
             out.rewritten,
             out.skipped.len()
         );
-        // The pass must not break GLSL.
+
         assert!(glsl_ok(&out.spirv), "{rel}: GLSL broken after pass");
     }
     assert!(
@@ -108,8 +88,6 @@ fn target_shaders_compile_to_hlsl_after_normalization() {
 
 #[test]
 fn noop_on_clean_modules() {
-    // Shaders without stride-4 cbuffer views: the pass must return the input
-    // words verbatim (idempotent no-op).
     for rel in [
         "alloca-opts/double-array-load.dxil",
         "alloca-opts/bad-stride.dxil",
@@ -128,8 +106,6 @@ fn noop_on_clean_modules() {
 
 #[test]
 fn alloca_opts_never_regress() {
-    // Every alloca-opts shader: after the pass, HLSL must not go from
-    // "compiles" to "fails", and GLSL must still compile.
     let dir = workspace_root().join("tests/shaders/alloca-opts");
     let entries = std::fs::read_dir(&dir).expect("read alloca-opts dir");
     let mut checked = 0;

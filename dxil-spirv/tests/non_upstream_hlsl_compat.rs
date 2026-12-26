@@ -1,19 +1,3 @@
-//! NON-UPSTREAM extension unit tests for `hlsl_compat::vec4_align_cbuffers`.
-//!
-//! These construct SPIR-V modules with the rspirv builder (no C++ conversion
-//! involved) and verify the pass behaviour:
-//!
-//! * merging a scalar view into its vec4 alias (dual view),
-//! * in-place rewrite of a lone scalar view (static index splitting),
-//! * idempotent no-op on clean modules,
-//! * skipping views that cannot be padded,
-//! * rejecting non-SPIR-V input.
-//!
-//! Run with:
-//! ```text
-//! cargo test -p dxil-spirv --features non-upstream-hlsl-compat --test non_upstream_hlsl_compat
-//! ```
-
 #![cfg(feature = "non-upstream-hlsl-compat")]
 
 use std::collections::HashMap;
@@ -28,11 +12,6 @@ struct ModuleIds {
     var_vec4: u32,
 }
 
-/// Builds a module with the dual-view pattern:
-///
-/// * `var_scalar`: Uniform block `struct { float[8] (stride 4) }`, binding (0,0)
-/// * `var_vec4`:   Uniform block `struct { float4[2] (stride 16) }`, binding (0,0)
-/// * one function that loads `var_scalar[0][param]` (dynamic index).
 fn build_dual_view() -> (Vec<u32>, ModuleIds) {
     let mut b = Builder::new();
     b.memory_model(AddressingModel::Logical, MemoryModel::GLSL450);
@@ -75,7 +54,6 @@ fn build_dual_view() -> (Vec<u32>, ModuleIds) {
         b.decorate(var, Decoration::Binding, [Operand::LiteralBit32(0)]);
     }
 
-    // Function: load var_scalar[0][param].
     let ftype = b.type_function(void, vec![u32]);
     b.begin_function(void, None, FunctionControl::NONE, ftype)
         .unwrap();
@@ -96,8 +74,6 @@ fn build_dual_view() -> (Vec<u32>, ModuleIds) {
     (b.module().clone().assemble(), ids)
 }
 
-/// Builds a module with a lone scalar view and a **static** index:
-/// `struct { float[8] (stride 4) }` accessed as `[0][5]`.
 fn build_single_view_static() -> (Vec<u32>, u32) {
     let mut b = Builder::new();
     b.memory_model(AddressingModel::Logical, MemoryModel::GLSL450);
@@ -133,10 +109,6 @@ fn build_single_view_static() -> (Vec<u32>, u32) {
     (b.module().clone().assemble(), var)
 }
 
-/// Builds a module with a lone scalar view whose `float4` type exists but is
-/// declared **after** the cbuffer variable — the shape dxil-spirv actually
-/// emits. The rewrite must move such a TypeVector before the newly inserted
-/// TypeArray (definition-before-use).
 fn build_vec4_declared_after_var() -> (Vec<u32>, u32) {
     let mut b = Builder::new();
     b.memory_model(AddressingModel::Logical, MemoryModel::GLSL450);
@@ -153,9 +125,6 @@ fn build_vec4_declared_after_var() -> (Vec<u32>, u32) {
     let ptr = b.type_pointer(None, StorageClass::Uniform, s);
     let var = b.variable(ptr, None, StorageClass::Uniform, None);
 
-    // The float4 type is created *after* the variable on purpose: builder
-    // appends type instructions in call order, so the TypeVector lands after
-    // the OpVariable in types_global_values.
     let _vec4 = b.type_vector(f32, 4);
 
     b.decorate(s, Decoration::Block, []);
@@ -177,7 +146,6 @@ fn build_vec4_declared_after_var() -> (Vec<u32>, u32) {
     (b.module().clone().assemble(), var)
 }
 
-/// Builds a clean module with only a vec4-aligned cbuffer (nothing to do).
 fn build_clean() -> Vec<u32> {
     let mut b = Builder::new();
     b.memory_model(AddressingModel::Logical, MemoryModel::GLSL450);
@@ -213,15 +181,12 @@ fn build_clean() -> Vec<u32> {
     b.module().clone().assemble()
 }
 
-/// Parses words back into a module for inspection.
 fn parse(words: &[u32]) -> rspirv::dr::Module {
     let mut loader = rspirv::dr::Loader::new();
     rspirv::binary::parse_words(words, &mut loader).expect("parse");
     loader.module()
 }
 
-/// Resolves the value of a u32 `OpConstant` by id (accepts both the
-/// `IdRef` and `LiteralBit32` operand forms rspirv uses).
 fn constant_value(module: &rspirv::dr::Module, id: u32) -> Option<u32> {
     module.types_global_values.iter().find_map(|inst| {
         if inst.class.opcode == Op::Constant && inst.result_id == Some(id) {
@@ -236,7 +201,6 @@ fn constant_value(module: &rspirv::dr::Module, id: u32) -> Option<u32> {
     })
 }
 
-/// Collects all access chain base ids in the module's functions.
 fn access_chain_bases(module: &rspirv::dr::Module) -> Vec<(u32, Vec<u32>)> {
     let mut out = vec![];
     for func in &module.functions {
@@ -272,7 +236,6 @@ fn merge_dual_view() {
     let module = parse(&out.spirv);
     let info = hc_ir::analyze(&module);
 
-    // The scalar view variable must be gone; the vec4 alias must remain.
     assert!(
         !info.variables.iter().any(|v| v.id == ids.var_scalar),
         "scalar view variable must be removed"
@@ -282,18 +245,15 @@ fn merge_dual_view() {
         "vec4 alias must remain"
     );
 
-    // The access chain must be redirected to the alias with 3 indices
-    // (member, quotient, remainder).
     let chains = access_chain_bases(&module);
     assert_eq!(chains.len(), 1, "one access chain");
     let (base, indices) = &chains[0];
     assert_eq!(*base, ids.var_vec4, "access chain redirected to vec4 alias");
     assert_eq!(indices.len(), 3, "[member, i/4, i%4]");
-    // Member index must be a constant with value 0.
+
     let member_val = constant_value(&module, indices[0]).expect("member index is a constant");
     assert_eq!(member_val, 0, "member index 0");
 
-    // OpUDiv and OpUMod must be present.
     let has_udiv = module.functions.iter().any(|f| {
         f.blocks
             .iter()
@@ -316,7 +276,6 @@ fn in_place_rewrite_static_index() {
     let module = parse(&out.spirv);
     let info = hc_ir::analyze(&module);
 
-    // The variable survives (in-place), its wrapper is now vec4-aligned.
     let var = info
         .variables
         .iter()
@@ -331,7 +290,6 @@ fn in_place_rewrite_static_index() {
     assert_eq!(len, 2, "float[8] -> float4[2]");
     assert_eq!(info.array_strides.get(&members[0]), Some(&16));
 
-    // Static index 5 -> [0, 1, 1] (5/4 == 1, 5%4 == 1).
     let chains = access_chain_bases(&module);
     assert_eq!(chains.len(), 1);
     let (base, indices) = &chains[0];
@@ -348,12 +306,6 @@ fn in_place_rewrite_static_index() {
     );
 }
 
-/// Regression: with a **lone** scalar view the module may have no `float4`
-/// type yet, so the pass must insert a fresh `OpTypeVector`. It must be
-/// emitted *before* the `OpTypeArray` that references it — SPIR-V forbids
-/// forward references in the type system, and spirv-cross's parser rejects
-/// (asserts on) such modules. This test pins the definition-before-use
-/// ordering of every type/constant in the rewritten module.
 #[test]
 fn in_place_rewrite_types_defined_before_use() {
     let (words, _) = build_single_view_static();
@@ -361,7 +313,7 @@ fn in_place_rewrite_types_defined_before_use() {
 
     let module = parse(&out.spirv);
     let mut pos: HashMap<u32, usize> = HashMap::new();
-    let mut type_arrays: Vec<(usize, u32, u32)> = Vec::new(); // (pos, component_id, length_id)
+    let mut type_arrays: Vec<(usize, u32, u32)> = Vec::new();
     for (i, inst) in module.types_global_values.iter().enumerate() {
         if let Some(id) = inst.result_id {
             pos.insert(id, i);
@@ -397,11 +349,6 @@ fn in_place_rewrite_types_defined_before_use() {
     }
 }
 
-/// Regression: dxil-spirv output commonly declares the `float4` type *after*
-/// the cbuffer variable. The in-place rewrite must move such a TypeVector
-/// before the newly inserted TypeArray — otherwise the module contains a
-/// forward-referenced type and spirv-cross rejects it (parse failure /
-/// `assert(0)` in mark_used_as_array_length).
 #[test]
 fn in_place_rewrite_moves_vec4_declared_after_variable() {
     let (words, var_id) = build_vec4_declared_after_var();
@@ -409,7 +356,7 @@ fn in_place_rewrite_moves_vec4_declared_after_variable() {
     assert_eq!(out.rewritten, 1);
 
     let module = parse(&out.spirv);
-    // The variable must still be bound to the new vec4 wrapper.
+
     let info = hc_ir::analyze(&module);
     let var = info
         .variables
@@ -421,8 +368,6 @@ fn in_place_rewrite_moves_vec4_declared_after_variable() {
     let (elem, _) = info.array_info.get(&members[0]).expect("array");
     assert!(info.is_vec4_of_32(*elem), "element is float4");
 
-    // Definition-before-use: every TypeArray's component and length must be
-    // defined before the TypeArray itself.
     let mut pos: HashMap<u32, usize> = HashMap::new();
     let mut type_arrays: Vec<(usize, u32, u32)> = Vec::new();
     for (i, inst) in module.types_global_values.iter().enumerate() {

@@ -1,24 +1,12 @@
-//! Build script for dxil-spirv-tests: synchronizes test shaders from the
-//! upstream submodule and compiles them with DXC when available.
-//!
-//! DXC policy:
-//! - Preferred version: 1.9.2602.17 (first production release with SM 6.9)
-//! - If a suitable DXC is not found in PATH / DXC_PATH, this build script
-//!   downloads the official Microsoft release and caches it under
-//!   `target/dxc/1.9.2602.17/`.
-//! - The downloaded copy is used only for tests; it never affects the
-//!   published `dxil-spirv` or `dxil-spirv-sys` crates.
-
 use std::env;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Official Microsoft DXC release that supports Shader Model 6.9.
 const DXC_VERSION: &str = "1.9.2602.17";
 const DXC_RELEASE_TAG: &str = "v1.9.2602";
-/// The release asset uses a date-based name, not the version number.
+
 const DXC_ASSET_NAME: &str = "dxc_2026_02_20.zip";
 
 fn main() {
@@ -30,21 +18,14 @@ fn main() {
     let test_shaders = workspace_root.join("tests/shaders");
     let test_reference = workspace_root.join("tests/reference/shaders");
 
-    // Only sync if upstream submodule is initialized
     if !upstream_shaders.exists() {
         println!("cargo:warning=upstream shaders not found, skipping sync");
         return;
     }
 
-    // Sync shader sources and reference outputs.
-    // NOTE: .h and .inc files MUST be synced — shaders use
-    // `#include "nvHLSLExtns.h"` / `#include "ags_shader_intrinsics_dx12.inc"`
-    // and DXC resolves these relative to the source file, so the headers
-    // must sit next to the shaders. Sync everything.
     sync_directory(&upstream_shaders, &test_shaders, &[]);
     sync_directory(&upstream_reference, &test_reference, &[]);
 
-    // Find or download DXC
     let dxc_path = match find_dxc() {
         Some(path) => path,
         None => match download_dxc(workspace_root) {
@@ -60,15 +41,8 @@ fn main() {
         },
     };
 
-    // Declare the custom cfg unconditionally so rustc's unexpected_cfgs lint
-    // recognizes it whether or not it is set on this build.
     println!("cargo:rustc-check-cfg=cfg(dxc_unavailable)");
 
-    // DXC ships as a Windows x64 binary. On non-Windows hosts the downloaded
-    // dxc.exe cannot be executed (Permission denied / Exec format error), so
-    // no .dxil files can be produced. Detect that here and emit a cfg so the
-    // e2e suite skips gracefully instead of failing its "no skipped shaders"
-    // completeness assertion.
     if !is_dxc_runnable(&dxc_path) {
         println!(
             "cargo:warning=DXC at {} is not runnable on this host; skipping shader compilation",
@@ -81,7 +55,6 @@ fn main() {
     println!("cargo:warning=Using DXC at {}", dxc_path.display());
     compile_shaders(&dxc_path, &test_shaders);
 
-    // Generate manifest for completeness check
     generate_manifest(&test_shaders, workspace_root);
 
     println!("cargo:rerun-if-changed=build.rs");
@@ -89,7 +62,6 @@ fn main() {
     println!("cargo:rerun-if-changed={}", upstream_reference.display());
 }
 
-/// Recursively copy files from src to dst, skipping files with given extensions.
 fn sync_directory(src: &Path, dst: &Path, skip_extensions: &[&str]) {
     if !src.exists() {
         return;
@@ -103,7 +75,6 @@ fn sync_directory(src: &Path, dst: &Path, skip_extensions: &[&str]) {
             continue;
         }
 
-        // Skip certain extensions (headers, includes)
         if let Some(ext) = path.extension() {
             if skip_extensions.iter().any(|e| ext == *e) {
                 continue;
@@ -113,12 +84,10 @@ fn sync_directory(src: &Path, dst: &Path, skip_extensions: &[&str]) {
         let rel_path = path.strip_prefix(src).expect("strip prefix");
         let dst_path = dst.join(rel_path);
 
-        // Create parent directories
         if let Some(parent) = dst_path.parent() {
             fs::create_dir_all(parent).expect("failed to create parent directory");
         }
 
-        // Copy file if it doesn't exist or is different
         let should_copy = !dst_path.exists() || {
             let src_content = fs::read(&path).unwrap_or_default();
             let dst_content = fs::read(&dst_path).unwrap_or_default();
@@ -131,7 +100,6 @@ fn sync_directory(src: &Path, dst: &Path, skip_extensions: &[&str]) {
     }
 }
 
-/// Simple directory walker (avoid external dependency)
 fn walkdir(dir: &Path) -> Vec<PathBuf> {
     let mut entries = Vec::new();
     if let Ok(read_dir) = fs::read_dir(dir) {
@@ -147,20 +115,10 @@ fn walkdir(dir: &Path) -> Vec<PathBuf> {
     entries
 }
 
-/// Find a suitable DXC executable.
-///
-/// Order of preference:
-/// 1. Cached copy under `target/dxc/<DXC_VERSION>/` (downloaded previously)
-/// 2. `DXC_PATH` environment variable (if it points to a compatible version)
-/// 3. `dxc` in PATH (if version >= 1.9.2602.17)
-/// 4. Windows Kits copy (if version >= 1.9.2602.17)
-///
-/// Returns `None` if no suitable DXC is found and we should attempt download.
 fn find_dxc() -> Option<PathBuf> {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let workspace_root = manifest_dir.parent().expect("workspace root");
 
-    // 1. Check our own cache first
     let cached = workspace_root
         .join("target")
         .join("dxc")
@@ -170,7 +128,6 @@ fn find_dxc() -> Option<PathBuf> {
         return Some(cached);
     }
 
-    // 2. DXC_PATH override
     if let Ok(path) = env::var("DXC_PATH") {
         let path = PathBuf::from(path);
         if path.exists() && is_dxc_compatible(&path) {
@@ -178,7 +135,6 @@ fn find_dxc() -> Option<PathBuf> {
         }
     }
 
-    // 3. dxc in PATH
     if let Ok(output) = Command::new("dxc").arg("--version").output() {
         if output.status.success() {
             let path = PathBuf::from("dxc");
@@ -188,7 +144,6 @@ fn find_dxc() -> Option<PathBuf> {
         }
     }
 
-    // 4. Windows Kits fallback
     let windows_kits = PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10\bin");
     if windows_kits.exists() {
         let mut versions: Vec<_> = fs::read_dir(&windows_kits)
@@ -208,10 +163,6 @@ fn find_dxc() -> Option<PathBuf> {
     None
 }
 
-/// Check whether the given DXC executable can actually be executed on this
-/// host (regardless of version). Returns false when the binary is for a
-/// different platform (e.g. a Windows `dxc.exe` on Linux/macOS), which makes
-/// the OS refuse to spawn it.
 fn is_dxc_runnable(path: &Path) -> bool {
     Command::new(path)
         .arg("--version")
@@ -220,7 +171,6 @@ fn is_dxc_runnable(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Check whether the given DXC executable is new enough for SM 6.9.
 fn is_dxc_compatible(path: &Path) -> bool {
     let output = match Command::new(path).arg("--version").output() {
         Ok(o) => o,
@@ -230,11 +180,10 @@ fn is_dxc_compatible(path: &Path) -> bool {
         return false;
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
-    // Example: dxcompiler.dll: 1.9 - 1.9.2602.17 (...)
+
     stdout.contains("1.9.2602.17") || stdout.contains("1.9 - 1.9.2602.17")
 }
 
-/// Download the official DXC release and cache it under target/dxc/.
 fn download_dxc(workspace_root: &Path) -> Result<PathBuf, String> {
     let cache_dir = workspace_root.join("target").join("dxc").join(DXC_VERSION);
     let dxc_path = cache_dir.join("dxc.exe");
@@ -245,7 +194,6 @@ fn download_dxc(workspace_root: &Path) -> Result<PathBuf, String> {
 
     fs::create_dir_all(&cache_dir).map_err(|e| format!("create_dir_all failed: {e}"))?;
 
-    // Official GitHub release asset for Windows x64.
     let url = format!(
         "https://github.com/microsoft/DirectXShaderCompiler/releases/download/{}/{}",
         DXC_RELEASE_TAG, DXC_ASSET_NAME
@@ -276,9 +224,6 @@ fn download_dxc(workspace_root: &Path) -> Result<PathBuf, String> {
             .map_err(|e| format!("zip entry error: {e}"))?;
         let name = file.name().to_string();
 
-        // Only extract x64 binaries (the archive contains x86, x64, and arm64;
-        // without the prefix filter, extraction order is arbitrary and we might
-        // silently pick up the 32-bit build).
         let is_needed = name.ends_with("dxc.exe")
             || name.ends_with("dxil.dll")
             || name.ends_with("dxcompiler.dll");
@@ -298,7 +243,6 @@ fn download_dxc(workspace_root: &Path) -> Result<PathBuf, String> {
     Ok(dxc_path)
 }
 
-/// Compile all HLSL shaders to DXIL using DXC
 fn compile_shaders(dxc: &Path, shaders_dir: &Path) {
     let shader_extensions = [
         "vert", "frag", "comp", "geom", "tesc", "tese", "mesh", "task", "rgen", "rmiss",
@@ -317,28 +261,24 @@ fn compile_shaders(dxc: &Path, shaders_dir: &Path) {
             None => continue,
         };
 
-        // Skip non-shader files
         if !shader_extensions.contains(&ext) {
             continue;
         }
 
-        // Skip if .dxil already exists and is newer
         let dxil_path = path.with_extension("dxil");
         if dxil_path.exists() {
             let src_time = fs::metadata(&path).and_then(|m| m.modified()).ok();
             let dst_time = fs::metadata(&dxil_path).and_then(|m| m.modified()).ok();
             if let (Some(src), Some(dst)) = (src_time, dst_time) {
                 if dst > src {
-                    continue; // .dxil is up to date
+                    continue;
                 }
             }
         }
 
-        // Determine shader model from filename and extension
         let file_name = path.file_name().unwrap().to_string_lossy();
         let (target, version_minor) = get_shader_target(&file_name, ext);
 
-        // Build DXC command
         let mut cmd = Command::new(dxc);
         cmd.arg("-Qstrip_reflect")
             .arg("-Qstrip_debug")
@@ -349,9 +289,6 @@ fn compile_shaders(dxc: &Path, shaders_dir: &Path) {
             .arg(&dxil_path)
             .arg(&path);
 
-        // Mirror upstream test_shaders.py: -enable-16bit-types for every
-        // shader model >= 6.2 (i.e. everything except .sm60./.sm61.).
-        // The default version_minor is 5, so unmarked shaders also get it.
         if version_minor >= 2 {
             cmd.arg("-enable-16bit-types");
         }
@@ -366,7 +303,6 @@ fn compile_shaders(dxc: &Path, shaders_dir: &Path) {
             cmd.arg("-no-legacy-cbuf-layout");
         }
 
-        // Execute DXC
         match cmd.output() {
             Ok(output) => {
                 if !output.status.success() {
@@ -389,15 +325,6 @@ fn compile_shaders(dxc: &Path, shaders_dir: &Path) {
     }
 }
 
-/// Determine DXC target profile from filename and extension.
-///
-/// Mirrors upstream `test_shaders.py` `get_sm()`:
-/// - version_minor defaults to 5; `.smNN.` markers override it.
-/// - `.node.` compute shaders always use `lib_6_8`.
-/// - Ray tracing / callable stages use `lib_6_{minor}` (minor clamped to >= 5).
-///
-/// Returns `(target_profile, version_minor)` — the latter drives the
-/// `-enable-16bit-types` decision.
 fn get_shader_target(filename: &str, ext: &str) -> (String, u32) {
     let version_minor: u32 = if filename.contains(".sm60.") {
         0
@@ -408,7 +335,7 @@ fn get_shader_target(filename: &str, ext: &str) -> (String, u32) {
     } else if filename.contains(".sm69.") {
         9
     } else {
-        5 // default, same as upstream
+        5
     };
 
     let shader_type = match ext {
@@ -416,7 +343,7 @@ fn get_shader_target(filename: &str, ext: &str) -> (String, u32) {
         "frag" => format!("ps_6_{version_minor}"),
         "comp" => {
             if filename.contains(".node.") {
-                "lib_6_8".to_string() // Work Graphs require SM 6.8 lib target
+                "lib_6_8".to_string()
             } else {
                 format!("cs_6_{version_minor}")
             }
@@ -424,10 +351,10 @@ fn get_shader_target(filename: &str, ext: &str) -> (String, u32) {
         "geom" => format!("gs_6_{version_minor}"),
         "tesc" => format!("hs_6_{version_minor}"),
         "tese" => format!("ds_6_{version_minor}"),
-        // Mesh/task: upstream uses minor 5 for <= 5, else the marker value
+
         "mesh" => format!("ms_6_{}", version_minor.max(5)),
         "task" => format!("as_6_{}", version_minor.max(5)),
-        // RT stages: upstream clamps minor to >= 5 for lib targets
+
         "rgen" | "rmiss" | "rclosest" | "rany" | "rint" | "rcall" => {
             format!("lib_6_{}", version_minor.max(5))
         }
@@ -437,7 +364,6 @@ fn get_shader_target(filename: &str, ext: &str) -> (String, u32) {
     (shader_type, version_minor)
 }
 
-/// Generate a manifest of all test shaders for the completeness check
 fn generate_manifest(shaders_dir: &Path, output_dir: &Path) {
     let mut shaders = Vec::new();
 
@@ -451,10 +377,8 @@ fn generate_manifest(shaders_dir: &Path, output_dir: &Path) {
         let rel_path = path.strip_prefix(shaders_dir).expect("strip prefix");
         let rel_path_str = rel_path.to_string_lossy().replace('\\', "/");
 
-        // Check if .dxil exists
         let has_dxil = path.with_extension("dxil").exists();
 
-        // Check if reference exists
         let ref_path = output_dir.join("tests/reference/shaders").join(rel_path);
         let has_reference = ref_path.exists();
 

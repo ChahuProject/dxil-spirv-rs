@@ -1,39 +1,35 @@
-//! Shader stage enumeration mirroring `dxil_spv_shader_stage`.
-
 use dxil_spirv_sys as sys;
 
-/// The pipeline stage a shader belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShaderStage {
-    /// Unknown / not specified.
     Unknown,
-    /// Vertex shader.
+
     Vertex,
-    /// Hull (tessellation control) shader.
+
     Hull,
-    /// Domain (tessellation evaluation) shader.
+
     Domain,
-    /// Geometry shader.
+
     Geometry,
-    /// Pixel (fragment) shader.
+
     Pixel,
-    /// Compute shader.
+
     Compute,
-    /// Ray tracing intersection shader.
+
     Intersection,
-    /// Ray tracing closest-hit shader.
+
     ClosestHit,
-    /// Ray tracing miss shader.
+
     Miss,
-    /// Ray tracing any-hit shader.
+
     AnyHit,
-    /// Ray generation shader.
+
     RayGeneration,
-    /// Callable shader.
+
     Callable,
-    /// Amplification (task) shader.
+
     Amplification,
-    /// Mesh shader.
+
     Mesh,
 }
 

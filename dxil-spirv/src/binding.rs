@@ -1,50 +1,45 @@
-//! Typed Rust representations of the D3D and Vulkan binding structs used by
-//! the resource remapper callbacks.
-
 use crate::stage::ShaderStage;
 use dxil_spirv_sys as sys;
 use std::ffi::CStr;
 
-/// The kind of a D3D shader resource (texture, buffer, sampler, …).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ResourceKind {
-    /// Invalid / unknown.
     Invalid,
-    /// 1D texture.
+
     Texture1D,
-    /// 2D texture.
+
     Texture2D,
-    /// 2D multisampled texture.
+
     Texture2DMs,
-    /// 3D texture.
+
     Texture3D,
-    /// Cube texture.
+
     TextureCube,
-    /// 1D texture array.
+
     Texture1DArray,
-    /// 2D texture array.
+
     Texture2DArray,
-    /// 2D multisampled texture array.
+
     Texture2DMsArray,
-    /// Cube texture array.
+
     TextureCubeArray,
-    /// Typed buffer.
+
     TypedBuffer,
-    /// Raw (byte-address) buffer.
+
     RawBuffer,
-    /// Structured buffer.
+
     StructuredBuffer,
-    /// Constant buffer.
+
     ConstantBuffer,
-    /// Sampler state.
+
     Sampler,
-    /// Texture buffer.
+
     TBuffer,
-    /// Ray-tracing acceleration structure.
+
     RtAccelerationStructure,
-    /// Feedback texture 2D.
+
     FeedbackTexture2D,
-    /// Feedback texture 2D array.
+
     FeedbackTexture2DArray,
 }
 
@@ -92,20 +87,18 @@ impl From<sys::dxil_spv_resource_kind> for ResourceKind {
     }
 }
 
-/// The Vulkan descriptor type to emit for a resource.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum VulkanDescriptorType {
-    /// Use the natural descriptor type for the resource.
     Identity,
-    /// SSBO (storage buffer).
+
     Ssbo,
-    /// Texel buffer.
+
     TexelBuffer,
-    /// Buffer device address.
+
     BufferDeviceAddress,
-    /// Uniform buffer object.
+
     Ubo,
-    /// Input attachment (tile shaders).
+
     InputAttachment,
 }
 
@@ -122,23 +115,20 @@ impl From<VulkanDescriptorType> for sys::dxil_spv_vulkan_descriptor_type {
     }
 }
 
-/// D3D binding description passed to the remapper callbacks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct D3dBinding {
-    /// Shader stage.
     pub stage: ShaderStage,
-    /// Resource kind.
+
     pub kind: ResourceKind,
-    /// Resource index in the shader.
+
     pub resource_index: u32,
-    /// Register space.
+
     pub register_space: u32,
-    /// Register index.
+
     pub register_index: u32,
-    /// Range size.
+
     pub range_size: u32,
-    /// Alignment (16 for raw buffers, element stride for structured buffers,
-    /// otherwise 0).
+
     pub alignment: u32,
 }
 
@@ -156,12 +146,10 @@ impl From<&sys::dxil_spv_d3d_binding> for D3dBinding {
     }
 }
 
-/// D3D UAV binding description passed to the UAV remapper callback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UavD3dBinding {
-    /// The base D3D binding.
     pub binding: D3dBinding,
-    /// Whether the UAV has a counter.
+
     pub has_counter: bool,
 }
 
@@ -174,37 +162,27 @@ impl From<&sys::dxil_spv_uav_d3d_binding> for UavD3dBinding {
     }
 }
 
-/// Vulkan binding produced by a remapper callback.
-///
-/// The `root_constant_index` / `input_attachment_index` union is resolved
-/// automatically from the `descriptor_type` field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VulkanBinding {
-    /// Vulkan descriptor set.
     pub set: u32,
-    /// Vulkan binding within the set.
+
     pub binding: u32,
-    /// For bindless: the Nth root constant. For BDA: the Nth root descriptor.
-    /// For input attachments: the input attachment index (`u32::MAX` = depth/stencil).
+
     pub root_constant_index: u32,
-    /// Bindless heap parameters.
+
     pub bindless: Bindless,
-    /// The descriptor type to emit.
+
     pub descriptor_type: VulkanDescriptorType,
 }
 
-/// Bindless heap parameters for a Vulkan binding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bindless {
-    /// Offset into the root descriptor heap.
     pub heap_root_offset: u32,
-    /// Whether to use the heap.
+
     pub use_heap: bool,
 }
 
 impl From<VulkanBinding> for sys::dxil_spv_vulkan_binding {
-    // bindgen unions cannot be initialized with a struct literal; mutate a
-    // `Default::default()` instead, which trips field_reassign_with_default.
     #[allow(clippy::field_reassign_with_default)]
     fn from(value: VulkanBinding) -> Self {
         let mut raw = sys::dxil_spv_vulkan_binding::default();
@@ -218,12 +196,10 @@ impl From<VulkanBinding> for sys::dxil_spv_vulkan_binding {
     }
 }
 
-/// SRV Vulkan binding pair produced by the SRV remapper callback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SrvVulkanBinding {
-    /// The buffer binding.
     pub buffer_binding: VulkanBinding,
-    /// The offset binding (used for typed-buffer offsets).
+
     pub offset_binding: VulkanBinding,
 }
 
@@ -236,14 +212,12 @@ impl From<SrvVulkanBinding> for sys::dxil_spv_srv_vulkan_binding {
     }
 }
 
-/// UAV Vulkan binding triple produced by the UAV remapper callback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UavVulkanBinding {
-    /// The buffer binding.
     pub buffer_binding: VulkanBinding,
-    /// The counter binding (if the UAV has a counter).
+
     pub counter_binding: VulkanBinding,
-    /// The offset binding (used for typed-buffer offsets).
+
     pub offset_binding: VulkanBinding,
 }
 
@@ -257,16 +231,11 @@ impl From<UavVulkanBinding> for sys::dxil_spv_uav_vulkan_binding {
     }
 }
 
-/// CBV Vulkan binding produced by the CBV remapper callback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CbvVulkanBinding {
-    /// Map to a regular uniform binding.
     Uniform(VulkanBinding),
-    /// Map to a push-constant block at the given word offset.
-    PushConstant {
-        /// Offset in 32-bit words from the start of the push-constant block.
-        offset_in_words: u32,
-    },
+
+    PushConstant { offset_in_words: u32 },
 }
 
 impl From<CbvVulkanBinding> for sys::dxil_spv_cbv_vulkan_binding {
@@ -286,16 +255,14 @@ impl From<CbvVulkanBinding> for sys::dxil_spv_cbv_vulkan_binding {
     }
 }
 
-/// D3D vertex input description passed to the vertex-input remapper.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct D3dVertexInput {
-    /// Semantic name (e.g. `"POSITION"`).
     pub semantic: String,
-    /// Semantic index.
+
     pub semantic_index: u32,
-    /// Starting row.
+
     pub start_row: u32,
-    /// Number of rows.
+
     pub rows: u32,
 }
 
@@ -317,10 +284,8 @@ impl From<&sys::dxil_spv_d3d_vertex_input> for D3dVertexInput {
     }
 }
 
-/// Vulkan vertex input produced by the vertex-input remapper.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VulkanVertexInput {
-    /// Vulkan vertex attribute location.
     pub location: u32,
 }
 
@@ -332,12 +297,10 @@ impl From<VulkanVertexInput> for sys::dxil_spv_vulkan_vertex_input {
     }
 }
 
-/// D3D stream-output description passed to the stream-output remapper.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct D3dStreamOutput {
-    /// Semantic name.
     pub semantic: String,
-    /// Semantic index.
+
     pub semantic_index: u32,
 }
 
@@ -357,16 +320,14 @@ impl From<&sys::dxil_spv_d3d_stream_output> for D3dStreamOutput {
     }
 }
 
-/// Vulkan stream output produced by the stream-output remapper.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VulkanStreamOutput {
-    /// Offset within the stream-output buffer.
     pub offset: u32,
-    /// Stride between vertices.
+
     pub stride: u32,
-    /// Stream-output buffer index.
+
     pub buffer_index: u32,
-    /// Whether the output is enabled.
+
     pub enable: bool,
 }
 
@@ -381,16 +342,14 @@ impl From<VulkanStreamOutput> for sys::dxil_spv_vulkan_stream_output {
     }
 }
 
-/// D3D shader-stage I/O description passed to the stage I/O remappers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct D3dShaderStageIo {
-    /// Semantic name.
     pub semantic: String,
-    /// Semantic index.
+
     pub semantic_index: u32,
-    /// Starting row.
+
     pub start_row: u32,
-    /// Number of rows.
+
     pub rows: u32,
 }
 
@@ -412,23 +371,19 @@ impl From<&sys::dxil_spv_d3d_shader_stage_io> for D3dShaderStageIo {
     }
 }
 
-/// Vulkan shader-stage I/O produced by the stage I/O remappers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VulkanShaderStageIo {
-    /// Vulkan location.
     pub location: u32,
-    /// Vulkan component.
+
     pub component: u32,
-    /// Flags (e.g. `PER_PRIMITIVE`).
+
     pub flags: VulkanShaderStageIoFlags,
 }
 
-/// Flags for [`VulkanShaderStageIo`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum VulkanShaderStageIoFlags {
-    /// No flags.
     None,
-    /// Per-primitive I/O (mesh shaders).
+
     PerPrimitive,
 }
 
@@ -450,16 +405,14 @@ impl From<VulkanShaderStageIo> for sys::dxil_spv_vulkan_shader_stage_io {
     }
 }
 
-/// D3D12 resource class for root signature mapping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ResourceClass {
-    /// Shader resource view (SRV).
     Srv,
-    /// Unordered access view (UAV).
+
     Uav,
-    /// Constant buffer view (CBV).
+
     Cbv,
-    /// Sampler state.
+
     Sampler,
 }
 
@@ -474,16 +427,14 @@ impl From<ResourceClass> for sys::dxil_spv_resource_class {
     }
 }
 
-/// Meta descriptor identifier for advanced Vulkan features.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MetaDescriptor {
-    /// Size of the resource descriptor heap.
     ResourceDescriptorHeapSize,
-    /// Raw view into the descriptor heap.
+
     RawDescriptorHeapView,
-    /// Dynamic view instancing offsets.
+
     DynamicViewInstancingOffsets,
-    /// Dynamic view instancing mask.
+
     DynamicViewInstancingMask,
 }
 
@@ -506,20 +457,18 @@ impl From<MetaDescriptor> for sys::dxil_spv_meta_descriptor {
     }
 }
 
-/// How a meta descriptor is exposed to Vulkan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MetaDescriptorKind {
-    /// Invalid / unused.
     Invalid,
-    /// As a push constant.
+
     PushConstant,
-    /// As a push constant buffer device address.
+
     PushBda,
-    /// As a UBO containing a constant.
+
     UboContainingConstant,
-    /// As a UBO containing a buffer device address.
+
     UboContainingBda,
-    /// As a read-only SSBO.
+
     ReadonlySsbo,
 }
 
@@ -548,26 +497,24 @@ impl From<MetaDescriptorKind> for sys::dxil_spv_meta_descriptor_kind {
     }
 }
 
-/// RDAT (Runtime Data) subobject kind for DXR state objects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RdatSubobjectKind {
-    /// State object configuration.
     StateObjectConfig,
-    /// Global root signature.
+
     GlobalRootSignature,
-    /// Local root signature.
+
     LocalRootSignature,
-    /// Subobject to exports association.
+
     SubobjectToExportsAssociation,
-    /// Raytracing shader configuration.
+
     RaytracingShaderConfig,
-    /// Raytracing pipeline configuration.
+
     RaytracingPipelineConfig,
-    /// Hit group.
+
     HitGroup,
-    /// Raytracing pipeline configuration (DXIL 1.1).
+
     RaytracingPipelineConfig1,
-    /// Unknown / invalid.
+
     Unknown,
 }
 
@@ -603,33 +550,25 @@ impl From<sys::dxil_spv_rdat_subobject_kind> for RdatSubobjectKind {
     }
 }
 
-/// An RDAT subobject extracted from a parsed blob.
-///
-/// RDAT (Runtime Data) subobjects are used in DXR (DirectX Raytracing)
-/// state objects to describe pipeline configuration, root signatures,
-/// hit groups, and associations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RdatSubobject {
-    /// The subobject kind.
     pub kind: RdatSubobjectKind,
-    /// The subobject name (e.g. hit group name, export name).
+
     pub name: String,
-    /// Hit group type (only valid for `HitGroup` kind).
+
     pub hit_group_type: u32,
-    /// Export names referenced by this subobject.
+
     pub exports: Vec<String>,
-    /// Raw payload data.
+
     pub payload: Vec<u8>,
 }
 
-/// Log level for the dxil-spirv thread log callback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LogLevel {
-    /// Debug message.
     Debug,
-    /// Warning message.
+
     Warn,
-    /// Error message.
+
     Error,
 }
 
@@ -644,52 +583,50 @@ impl From<sys::dxil_spv_log_level> for LogLevel {
     }
 }
 
-/// Work Graphs node input data (SM6.8+).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeInputData {
-    /// Node ID (often same as entry point name).
     pub node_id: String,
-    /// Payload stride; 0 means EmptyNode.
+
     pub payload_stride: u32,
-    /// Launch type.
+
     pub launch_type: u32,
-    /// Node array index.
+
     pub node_array_index: u32,
-    /// Dispatch grid offset.
+
     pub dispatch_grid_offset: u32,
-    /// Dispatch grid type bits.
+
     pub dispatch_grid_type_bits: u32,
-    /// Dispatch grid components.
+
     pub dispatch_grid_components: u32,
-    /// Broadcast grid dimensions.
+
     pub broadcast_grid: [u32; 3],
-    /// Thread group size spec IDs.
+
     pub thread_group_size_spec_id: [u32; 3],
-    /// Max broadcast grid spec IDs.
+
     pub max_broadcast_grid_spec_id: [u32; 3],
-    /// Recursion factor.
+
     pub recursion_factor: u32,
-    /// Coalesce factor.
+
     pub coalesce_factor: u32,
-    /// Node share input ID.
+
     pub node_share_input_id: String,
-    /// Node share input array index.
+
     pub node_share_input_array_index: u32,
-    /// Local root arguments table index.
+
     pub local_root_arguments_table_index: u32,
-    /// Is indirect BDA stride program entry spec ID.
+
     pub is_indirect_bda_stride_program_entry_spec_id: u32,
-    /// Is entry point spec ID.
+
     pub is_entry_point_spec_id: u32,
-    /// Dispatch grid is upper bound spec ID.
+
     pub dispatch_grid_is_upper_bound_spec_id: u32,
-    /// Is static broadcast node spec ID.
+
     pub is_static_broadcast_node_spec_id: u32,
-    /// Dispatch grid is upper bound.
+
     pub dispatch_grid_is_upper_bound: bool,
-    /// Node track RW input sharing.
+
     pub node_track_rw_input_sharing: bool,
-    /// Is program entry.
+
     pub is_program_entry: bool,
 }
 
@@ -735,20 +672,18 @@ impl From<sys::dxil_spv_node_input_data> for NodeInputData {
     }
 }
 
-/// Work Graphs node output data (SM6.8+).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeOutputData {
-    /// Node ID.
     pub node_id: String,
-    /// Node array index.
+
     pub node_array_index: u32,
-    /// Node array size (`u32::MAX` = unbounded).
+
     pub node_array_size: u32,
-    /// Node index spec constant ID.
+
     pub node_index_spec_constant_id: u32,
-    /// Max records.
+
     pub max_records: u32,
-    /// Sparse array flag.
+
     pub sparse_array: bool,
 }
 

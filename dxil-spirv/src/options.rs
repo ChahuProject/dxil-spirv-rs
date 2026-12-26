@@ -1,411 +1,333 @@
-//! Typed wrapper for the `dxil_spv_option_*` argument structs.
-//!
-//! Upstream exposes a single tagged struct per option, all sharing a common
-//! `dxil_spv_option_base` header. The safe API exposes a single
-//! [`ConverterOption`] enum with one variant per upstream option; the
-//! [`Converter::add_option`](crate::Converter::add_option) method converts
-//! the enum into the matching raw struct and forwards it.
-
 use dxil_spirv_sys as sys;
 use std::ffi::{CString, c_uint};
 
-/// All converter options supported by this version of dxil-spirv.
-///
-/// The enum variants map 1:1 to `dxil_spv_option` values; each variant
-/// carries the fields of the matching `dxil_spv_option_*` struct.
-///
-/// Note: `supports_option` can be queried with [`Converter::supports_option`]
-/// to detect whether a given option is recognized by the linked library.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConverterOption {
-    /// `DXIL_SPV_OPTION_SHADER_DEMOTE_TO_HELPER` — support demote-to-helper.
     ShaderDemoteToHelper {
-        /// Whether the feature is supported.
         supported: bool,
     },
-    /// `DXIL_SPV_OPTION_DUAL_SOURCE_BLENDING` — enable dual-source blending.
+
     DualSourceBlending {
-        /// Whether dual-source blending is enabled.
         enabled: bool,
     },
-    /// `DXIL_SPV_OPTION_OUTPUT_SWIZZLE` — per-target output component swizzle.
+
     OutputSwizzle {
-        /// One `u32` per render target; each holds 2-bit component indices
-        /// packed as `R | G<<2 | B<<4 | A<<6`.
         swizzles: Vec<u32>,
     },
-    /// `DXIL_SPV_OPTION_RASTERIZER_SAMPLE_COUNT` — forced sample count.
+
     RasterizerSampleCount {
-        /// The number of samples to declare.
         sample_count: u32,
-        /// Emit a specialization constant instead of a literal.
+
         spec_constant: bool,
     },
-    /// `DXIL_SPV_OPTION_ROOT_CONSTANT_INLINE_UNIFORM_BLOCK` — map a root
-    /// constant block to an inline uniform block descriptor.
+
     RootConstantInlineUniformBlock {
-        /// Vulkan descriptor set.
         desc_set: u32,
-        /// Vulkan binding within the set.
+
         binding: u32,
-        /// Whether the mapping is enabled.
+
         enable: bool,
     },
-    /// `DXIL_SPV_OPTION_BINDLESS_CBV_SSBO_EMULATION` — emulate CBVs as SSBOs.
+
     BindlessCbvSsboEmulation {
-        /// Whether the emulation is enabled.
         enable: bool,
     },
-    /// `DXIL_SPV_OPTION_PHYSICAL_STORAGE_BUFFER` — use physical storage buffer.
+
     PhysicalStorageBuffer {
-        /// Whether the feature is enabled.
         enable: bool,
     },
-    /// `DXIL_SPV_OPTION_SBT_DESCRIPTOR_SIZE_LOG2` — SBT descriptor sizes.
+
     SbtDescriptorSizeLog2 {
-        /// `log2` of the SRV/UAV/CBV descriptor size.
         size_log2_srv_uav_cbv: u32,
-        /// `log2` of the sampler descriptor size.
+
         size_log2_sampler: u32,
     },
-    /// `DXIL_SPV_OPTION_SSBO_ALIGNMENT` — minimum SSBO alignment.
+
     SsboAlignment {
-        /// Alignment in bytes.
         alignment: u32,
     },
-    /// `DXIL_SPV_OPTION_TYPED_UAV_READ_WITHOUT_FORMAT` — typed UAV reads
-    /// without a format.
+
     TypedUavReadWithoutFormat {
-        /// Whether the feature is supported.
         supported: bool,
     },
-    /// `DXIL_SPV_OPTION_SHADER_SOURCE_FILE` — source file name embedded in
-    /// debug info.
+
     ShaderSourceFile {
-        /// The file name; copied by the implementation.
         name: CString,
     },
-    /// `DXIL_SPV_OPTION_BINDLESS_TYPED_BUFFER_OFFSETS` — typed buffer offsets.
+
     BindlessTypedBufferOffsets {
-        /// Whether the feature is enabled.
         enable: bool,
     },
-    /// `DXIL_SPV_OPTION_BINDLESS_OFFSET_BUFFER_LAYOUT` — offset buffer layout.
+
     BindlessOffsetBufferLayout {
-        /// Offset for untyped buffers.
         untyped_offset: u32,
-        /// Offset for typed buffers.
+
         typed_offset: u32,
-        /// Stride between entries.
+
         stride: u32,
     },
-    /// `DXIL_SPV_OPTION_STORAGE_INPUT_OUTPUT_16BIT` — 16-bit storage I/O.
+
     StorageInputOutput16Bit {
-        /// Whether the feature is supported.
         supported: bool,
     },
-    /// `DXIL_SPV_OPTION_DESCRIPTOR_QA` — descriptor QA instrumentation.
+
     DescriptorQa {
-        /// Whether descriptor QA is enabled.
         enabled: bool,
-        /// Interface version.
+
         version: u32,
-        /// Global descriptor set.
+
         global_desc_set: u32,
-        /// Global binding.
+
         global_binding: u32,
-        /// Heap descriptor set.
+
         heap_desc_set: u32,
-        /// Heap binding.
+
         heap_binding: u32,
-        /// Hash identifying the shader.
+
         shader_hash: u64,
     },
-    /// `DXIL_SPV_OPTION_MIN_PRECISION_NATIVE_16BIT` — native 16-bit min-precision.
+
     MinPrecisionNative16Bit {
-        /// Whether the feature is enabled.
         enabled: bool,
     },
-    /// `DXIL_SPV_OPTION_SHADER_I8_DOT` — 8-bit integer dot product.
+
     ShaderI8Dot {
-        /// Whether the feature is supported.
         supported: bool,
     },
-    /// `DXIL_SPV_OPTION_SHADER_RAY_TRACING_PRIMITIVE_CULLING` — RT primitive culling.
+
     ShaderRayTracingPrimitiveCulling {
-        /// Whether the feature is supported.
         supported: bool,
     },
-    /// `DXIL_SPV_OPTION_INVARIANT_POSITION` — invariant position output.
+
     InvariantPosition {
-        /// Whether the feature is enabled.
         enabled: bool,
     },
-    /// `DXIL_SPV_OPTION_SCALAR_BLOCK_LAYOUT` — scalar block layout.
+
     ScalarBlockLayout {
-        /// Whether the feature is supported.
         supported: bool,
-        /// Whether per-component robustness is supported.
+
         supports_per_component_robustness: bool,
     },
-    /// `DXIL_SPV_OPTION_BARYCENTRIC_KHR` — KHR barycentric coordinates.
+
     BarycentricKhr {
-        /// Whether the feature is supported.
         supported: bool,
     },
-    /// `DXIL_SPV_OPTION_ROBUST_PHYSICAL_CBV_LOAD` — robust physical CBV loads
-    /// (obsolete; prefer the shader-quirk variant).
+
     RobustPhysicalCbvLoad {
-        /// Whether the feature is enabled.
         enabled: bool,
     },
-    /// `DXIL_SPV_OPTION_ARITHMETIC_RELAXED_PRECISION` — relaxed-precision arithmetic.
+
     ArithmeticRelaxedPrecision {
-        /// Whether the feature is enabled.
         enabled: bool,
     },
-    /// `DXIL_SPV_OPTION_PHYSICAL_ADDRESS_DESCRIPTOR_INDEXING` — physical-address
-    /// descriptor indexing.
+
     PhysicalAddressDescriptorIndexing {
-        /// Stride between descriptor elements.
         element_stride: u32,
-        /// Offset to the first element.
+
         element_offset: u32,
     },
-    /// `DXIL_SPV_OPTION_FORCE_SUBGROUP_SIZE` — force a specific subgroup size.
+
     ForceSubgroupSize {
-        /// The subgroup size to force.
         forced_value: u32,
-        /// Whether wave-size forcing is enabled.
+
         wave_size_enable: bool,
     },
-    /// `DXIL_SPV_OPTION_DENORM_PRESERVE_SUPPORT` — denorm preservation.
+
     DenormPreserveSupport {
-        /// Whether 16-bit denorm preserve is supported.
         supports_float16_denorm_preserve: bool,
-        /// Whether 64-bit denorm preserve is supported.
+
         supports_float64_denorm_preserve: bool,
     },
-    /// `DXIL_SPV_OPTION_STRICT_HELPER_LANE_WAVE_OPS` — strict helper-lane wave ops.
+
     StrictHelperLaneWaveOps {
-        /// Whether the feature is enabled.
         enable: bool,
     },
-    /// `DXIL_SPV_OPTION_SUBGROUP_PARTITIONED_NV` — NV partitioned subgroups.
+
     SubgroupPartitionedNv {
-        /// Whether the feature is supported.
         supported: bool,
     },
-    /// `DXIL_SPV_OPTION_DEAD_CODE_ELIMINATE` — dead-code elimination.
+
     DeadCodeEliminate {
-        /// Whether the pass is enabled.
         enabled: bool,
     },
-    /// `DXIL_SPV_OPTION_PRECISE_CONTROL` — precise value tracking.
+
     PreciseControl {
-        /// Force precise on all values.
         force_precise: bool,
-        /// Propagate precise through expressions.
+
         propagate_precise: bool,
     },
-    /// `DXIL_SPV_OPTION_SAMPLE_GRAD_OPTIMIZATION_CONTROL` — sample/grad
-    /// optimization control.
+
     SampleGradOptimizationControl {
-        /// Whether the optimization is enabled.
         enabled: bool,
-        /// Assume uniform scale for gradients.
+
         assume_uniform_scale: bool,
     },
-    /// `DXIL_SPV_OPTION_OPACITY_MICROMAP` — opacity micromap support.
+
     OpacityMicromap {
-        /// Enable opacity micromap for `TraceRay`.
         trace_ray_enabled: bool,
-        /// Force OMM execution mode in legacy shader models.
+
         ray_query_force_omm_execution_mode_in_legacy_sm: bool,
     },
-    /// `DXIL_SPV_OPTION_BRANCH_CONTROL` — branch control hints.
+
     BranchControl {
-        /// Use shader metadata for branch hints.
         use_shader_metadata: bool,
-        /// Force unrolling.
+
         force_unroll: bool,
-        /// Force loops.
+
         force_loop: bool,
-        /// Force flattening.
+
         force_flatten: bool,
-        /// Force branching.
+
         force_branch: bool,
     },
-    /// `DXIL_SPV_OPTION_SUBGROUP_PROPERTIES` — subgroup size properties.
+
     SubgroupProperties {
-        /// Minimum subgroup size.
         minimum_size: u32,
-        /// Maximum subgroup size.
+
         maximum_size: u32,
     },
-    /// `DXIL_SPV_OPTION_DESCRIPTOR_HEAP_ROBUSTNESS` — descriptor heap robustness.
+
     DescriptorHeapRobustness {
-        /// Whether the feature is enabled.
         enabled: bool,
     },
-    /// `DXIL_SPV_OPTION_COMPUTE_SHADER_DERIVATIVES_NV` — NV compute derivatives.
+
     ComputeShaderDerivativesNv {
-        /// Whether the feature is supported.
         supported: bool,
     },
-    /// `DXIL_SPV_OPTION_QUAD_CONTROL_RECONVERGENCE` — quad control & reconvergence.
+
     QuadControlReconvergence {
-        /// Whether quad control is supported.
         supports_quad_control: bool,
-        /// Whether maximal reconvergence is supported.
+
         supports_maximal_reconvergence: bool,
-        /// Force maximal reconvergence.
+
         force_maximal_reconvergence: bool,
     },
-    /// `DXIL_SPV_OPTION_RAW_ACCESS_CHAINS_NV` — NV raw access chains.
+
     RawAccessChainsNv {
-        /// Whether the feature is supported.
         supported: bool,
     },
-    /// `DXIL_SPV_OPTION_DRIVER_VERSION` — driver identification.
+
     DriverVersion {
-        /// Driver ID.
         driver_id: u32,
-        /// Driver version.
+
         driver_version: u32,
     },
-    /// `DXIL_SPV_OPTION_COMPUTE_SHADER_DERIVATIVES` — compute derivatives.
+
     ComputeShaderDerivatives {
-        /// Whether NV derivatives are supported.
         supports_nv: bool,
-        /// Whether KHR derivatives are supported.
+
         supports_khr: bool,
     },
-    /// `DXIL_SPV_OPTION_INSTRUCTION_INSTRUMENTATION` — instruction-level
-    /// instrumentation.
+
     InstructionInstrumentation {
-        /// Whether instrumentation is enabled.
         enabled: bool,
-        /// Interface version.
+
         version: u32,
-        /// Control descriptor set.
+
         control_desc_set: u32,
-        /// Control binding.
+
         control_binding: u32,
-        /// Payload descriptor set.
+
         payload_desc_set: u32,
-        /// Payload binding.
+
         payload_binding: u32,
-        /// Hash identifying the shader.
+
         shader_hash: u64,
-        /// Instrumentation type.
+
         kind: InstructionInstrumentationType,
     },
-    /// `DXIL_SPV_OPTION_SHADER_QUIRK` — enable a shader quirk.
+
     ShaderQuirk {
-        /// The quirk to enable.
         quirk: ShaderQuirk,
     },
-    /// `DXIL_SPV_OPTION_EXTENDED_ROBUSTNESS` — extended robustness checks.
+
     ExtendedRobustness {
-        /// Robustness for group-shared memory.
         robust_group_shared: bool,
-        /// Robustness for `alloca`.
+
         robust_alloca: bool,
-        /// Robustness for constant look-up tables.
+
         robust_constant_lut: bool,
     },
-    /// `DXIL_SPV_OPTION_MAX_TESS_FACTOR` — maximum tessellation factor.
+
     MaxTessFactor {
-        /// The maximum tessellation factor.
         max_tess_factor: u32,
     },
-    /// `DXIL_SPV_OPTION_VULKAN_MEMORY_MODEL` — Vulkan memory model.
+
     VulkanMemoryModel {
-        /// Whether the memory model is enabled.
         enabled: bool,
     },
-    /// `DXIL_SPV_OPTION_FLOAT8_SUPPORT` — FP8 support.
+
     Float8Support {
-        /// WMMA FP8.
         wmma_fp8: bool,
-        /// NV cooperative-matrix-2 conversions.
+
         nv_cooperative_matrix2_conversions: bool,
     },
-    /// `DXIL_SPV_OPTION_NVAPI` — NVAPI integration.
+
     Nvapi {
-        /// Whether NVAPI is enabled.
         enabled: bool,
-        /// Register index for the NVAPI UAV.
+
         register_index: u32,
-        /// Register space for the NVAPI UAV.
+
         register_space: u32,
     },
-    /// `DXIL_SPV_OPTION_EXTENDED_NON_SEMANTIC` — extended non-semantic info.
+
     ExtendedNonSemantic {
-        /// Whether the feature is enabled.
         enabled: bool,
     },
-    /// `DXIL_SPV_OPTION_MIXED_FLOAT_DOT_PRODUCT` — mixed-precision dot product.
+
     MixedFloatDotProduct {
-        /// FP16 × FP16 → FP32.
         fp16_fp16_fp32: bool,
     },
-    /// `DXIL_SPV_OPTION_COMPUTE_SHADER_DERIVATIVES_QUAD` — quad compute derivatives.
+
     ComputeShaderDerivativesQuad {
-        /// Whether quad derivatives are supported.
         supports_quad: bool,
     },
-    /// `DXIL_SPV_OPTION_SSBO_ADDRESSING_BEHAVIOR` — SSBO addressing behavior.
+
     SsboAddressingBehavior {
-        /// SSBO wraps 32-bit offset before robustness.
         ssbo_wraps_32bit_offset_before_robustness: bool,
-        /// Raw access chains wrap 32-bit offset before robustness.
+
         raw_access_chain_wraps_32bit_offset_before_robustness: bool,
     },
-    /// `DXIL_SPV_OPTION_FLOAT_CONTROLS_2` — extended float controls.
+
     FloatControls2 {
-        /// Whether the feature is supported.
         supported: bool,
     },
 }
 
-/// Shader quirks that can be enabled via [`ConverterOption::ShaderQuirk`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShaderQuirk {
-    /// No quirk.
     None,
-    /// Promote thread-group coherence barriers to device-scope.
+
     ForceDeviceMemoryBarriersThreadGroupCoherence,
-    /// Assume broken sub-8×8 cube mips.
+
     AssumeBrokenSub8x8CubeMips,
-    /// Robust physical CBV forwarding.
+
     RobustPhysicalCbvForwarding,
-    /// Mesh outputs robustness.
+
     MeshOutputsRobustness,
-    /// Aggressive non-uniform resource indexing.
+
     AggressiveNonUniform,
-    /// Robust physical CBV loads.
+
     RobustPhysicalCbv,
-    /// Promote group barriers to device memory barriers.
+
     PromoteGroupToDeviceMemoryBarrier,
-    /// Auto-insert group-shared barriers.
+
     GroupSharedAutoBarrier,
-    /// Fix up loop-header undef phis.
+
     FixupLoopHeaderUndefPhis,
-    /// Fix up `rsqrt` inf/nan.
+
     FixupRsqrtInfNan,
-    /// Ignore primitive shading rate.
+
     IgnorePrimitiveShadingRate,
-    /// Robust compute quad broadcast.
+
     RobustComputeQuadBroadcast,
-    /// Force precise FMA.
+
     PreciseFma,
-    /// Clamp wave size to thread-group 32.
+
     ClampWaveSizeToThreadGroup32,
-    /// Non-semantic signal for concurrent workgroups.
+
     NonSemanticSignalConcurrentWorkgroup,
-    /// Force non-uniform indexing everywhere.
+
     ForceNonUniform,
 }
 
@@ -463,18 +385,16 @@ impl From<ShaderQuirk> for sys::dxil_spv_shader_quirk {
     }
 }
 
-/// Instruction instrumentation types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InstructionInstrumentationType {
-    /// Full NaN/Inf instrumentation.
     FullNanInf,
-    /// Instrument externally-visible writes only.
+
     ExternallyVisibleWriteNanInf,
-    /// Flush NaN to zero.
+
     FlushNanToZero,
-    /// `expect` / `assume` instrumentation.
+
     ExpectAssume,
-    /// Buffer synchronization validation.
+
     BufferSynchronizationValidation,
 }
 
@@ -501,7 +421,6 @@ impl From<InstructionInstrumentationType> for sys::dxil_spv_instruction_instrume
 }
 
 impl ConverterOption {
-    /// The `dxil_spv_option` tag for this option.
     pub fn kind(&self) -> sys::dxil_spv_option {
         match self {
             Self::ShaderDemoteToHelper { .. } => {
@@ -635,16 +554,11 @@ impl ConverterOption {
         }
     }
 
-    /// Returns `true` if the linked dxil-spirv library recognizes this option.
     pub fn is_supported(&self) -> bool {
         let raw = self.kind();
         unsafe { sys::dxil_spv_converter_supports_option(raw) == 1 }
     }
 
-    /// Convert to the raw `dxil_spv_option_base`-derived struct.
-    ///
-    /// The returned tuple owns the struct plus any heap data (e.g. `Vec<u32>`
-    /// or `CString`) that the raw struct points into.
     pub(crate) fn to_raw(&self) -> (sys::dxil_spv_option_base, RawOptionData) {
         let kind = self.kind();
         let base = sys::dxil_spv_option_base { type_: kind };
@@ -1168,14 +1082,6 @@ impl ConverterOption {
     }
 }
 
-/// Owned data that a raw option struct may point into.
-///
-/// Kept alive alongside the raw struct for the duration of the
-/// `dxil_spv_converter_add_option` call.
-///
-/// Some variants carry owned backing data (`Vec<u32>` swizzle table,
-/// `CString` path) whose only job is to keep the pointer stored inside the
-/// raw struct valid; that data is never read back, hence `dead_code`.
 #[allow(dead_code)]
 pub(crate) enum RawOptionData {
     ShaderDemoteToHelper(sys::dxil_spv_option_shader_demote_to_helper),
@@ -1233,7 +1139,6 @@ pub(crate) enum RawOptionData {
 }
 
 impl RawOptionData {
-    /// Get the `dxil_spv_option_base` pointer for the contained struct.
     pub(crate) fn as_base(&self) -> &sys::dxil_spv_option_base {
         match self {
             Self::ShaderDemoteToHelper(s) => &s.base,
@@ -1323,14 +1228,12 @@ mod tests {
 
     #[test]
     fn supports_option_matches_linked_library() {
-        // The linked library should recognize at least the core options.
         let opt = ConverterOption::ShaderDemoteToHelper { supported: true };
         assert!(opt.is_supported());
     }
 
     #[test]
     fn option_layout_sanity() {
-        // Verify that a simple option struct has the expected size.
         let opt = ConverterOption::ShaderDemoteToHelper { supported: true };
         let (_base, data) = opt.to_raw();
         let base = data.as_base();

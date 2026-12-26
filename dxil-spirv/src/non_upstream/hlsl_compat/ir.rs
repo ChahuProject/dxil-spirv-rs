@@ -1,60 +1,46 @@
-//! Internal model over a parsed rspirv module.
-//!
-//! This is a lightweight index of the type / decoration / variable /
-//! access-chain information the pass needs, computed once from the parsed
-//! module. It is deliberately minimal — only the constructs relevant to
-//! stride-4 cbuffer views are captured; everything else is left untouched
-//! and round-tripped verbatim.
-
 use rspirv::dr::{Instruction, Module};
 use rspirv::spirv::{Decoration, Op, StorageClass};
 use std::collections::{HashMap, HashSet};
 
-/// A single global-scope variable we care about.
 #[derive(Debug, Clone, Copy)]
 pub struct Variable {
-    /// `OpVariable` result id.
     pub id: u32,
-    /// The `OpTypePointer` id used by the variable.
+
     pub pointer_type: u32,
-    /// The pointee type id (expected to be an `OpTypeStruct`).
+
     pub struct_type: u32,
-    /// Storage class (`Uniform` or `StorageBuffer`).
+
     pub storage_class: StorageClass,
 }
 
-/// Index of everything the pass inspects.
 #[derive(Debug, Default)]
 pub struct ModuleInfo {
-    /// `OpTypeStruct` id -> member type ids.
     pub struct_members: HashMap<u32, Vec<u32>>,
-    /// `OpTypeArray` id -> (element type id, length constant id).
+
     pub array_info: HashMap<u32, (u32, u32)>,
-    /// `OpTypeVector` id -> (component type id, component count).
+
     pub vector_info: HashMap<u32, (u32, u32)>,
-    /// `OpTypeFloat` id -> bit width.
+
     pub float_width: HashMap<u32, u32>,
-    /// `OpTypeInt` id -> (bit width, signedness).
+
     pub int_info: HashMap<u32, (u32, u32)>,
-    /// `OpConstant` id -> 32-bit value (IdRef-form operands).
+
     pub constants: HashMap<u32, u32>,
-    /// Array type id -> ArrayStride decoration value.
+
     pub array_strides: HashMap<u32, u32>,
-    /// (struct id, member index) -> Offset decoration value.
+
     pub member_offsets: HashMap<(u32, u32), u32>,
-    /// Struct ids decorated Block or BufferBlock.
+
     pub block_structs: HashSet<u32>,
-    /// Variables in Uniform / StorageBuffer storage classes.
+
     pub variables: Vec<Variable>,
-    /// Variable id -> (DescriptorSet, Binding) decorations.
+
     pub bindings: HashMap<u32, (Option<u32>, Option<u32>)>,
-    /// `OpName` id -> name (debug / error reporting only).
+
     pub names: HashMap<u32, String>,
 }
 
 impl ModuleInfo {
-    /// Returns the type id of the scalar base (float or int) if `type_id`
-    /// is a 32-bit scalar, else `None`.
     pub fn scalar_base_32(&self, type_id: u32) -> Option<u32> {
         if self.float_width.get(&type_id) == Some(&32) {
             return Some(type_id);
@@ -67,7 +53,6 @@ impl ModuleInfo {
         None
     }
 
-    /// `true` if `type_id` is an `OpTypeVector` of 4 × 32-bit scalars.
     pub fn is_vec4_of_32(&self, type_id: u32) -> bool {
         let (comp, count) = match self.vector_info.get(&type_id) {
             Some(v) => *v,
@@ -76,7 +61,6 @@ impl ModuleInfo {
         count == 4 && self.scalar_base_32(comp).is_some()
     }
 
-    /// Variable name if any (fallback: numeric id).
     pub fn var_name(&self, var_id: u32) -> String {
         self.names
             .get(&var_id)
@@ -85,16 +69,13 @@ impl ModuleInfo {
     }
 }
 
-/// Scalar kind of a 32-bit scalar type (for diagnostics).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScalarKind {
-    /// 32-bit IEEE-754 float.
     Float,
-    /// 32-bit integer.
+
     Int,
 }
 
-/// Resolve the scalar kind of a 32-bit scalar type id.
 pub fn scalar_kind(info: &ModuleInfo, type_id: u32) -> Option<ScalarKind> {
     if info.float_width.get(&type_id) == Some(&32) {
         Some(ScalarKind::Float)
@@ -109,7 +90,6 @@ pub fn scalar_kind(info: &ModuleInfo, type_id: u32) -> Option<ScalarKind> {
     }
 }
 
-/// Extracts the `IdRef` value of an operand, if the operand is an `IdRef`.
 pub fn as_id_ref(op: &rspirv::dr::Operand) -> Option<u32> {
     match op {
         rspirv::dr::Operand::IdRef(id) => Some(*id),
@@ -117,11 +97,6 @@ pub fn as_id_ref(op: &rspirv::dr::Operand) -> Option<u32> {
     }
 }
 
-/// Computes the number of times each result id is referenced across the whole
-/// module (types, annotations, entry points, functions).
-///
-/// This is used to decide whether a type instruction is still live after the
-/// rewrite (dead types are then removed).
 pub fn reference_counts(module: &Module) -> HashMap<u32, u32> {
     let mut counts: HashMap<u32, u32> = HashMap::new();
     let mut record = |inst: &Instruction| {
@@ -165,7 +140,6 @@ pub fn reference_counts(module: &Module) -> HashMap<u32, u32> {
     counts
 }
 
-/// Builds the [`ModuleInfo`] index from a parsed module.
 pub fn analyze(module: &Module) -> ModuleInfo {
     let mut info = ModuleInfo::default();
 
@@ -225,8 +199,7 @@ pub fn analyze(module: &Module) -> ModuleInfo {
             }
             Op::Constant => {
                 let id = inst.result_id.expect("OpConstant has result id");
-                // 32-bit scalar constants are stored as a single IdRef-form
-                // literal in rspirv's representation.
+
                 if let Some(v) = as_id_ref(
                     inst.operands
                         .first()
@@ -247,7 +220,6 @@ pub fn analyze(module: &Module) -> ModuleInfo {
                 });
                 if let Some(sc) = storage_class {
                     if sc == StorageClass::Uniform || sc == StorageClass::StorageBuffer {
-                        // resolve pointee through OpTypePointer
                         if let Some(pointee) = module
                             .types_global_values
                             .iter()
