@@ -29,7 +29,7 @@
 # PENGJ_TEMPLATE_END
 
 # Excluded from nextest: hlsl-compat-inspect is an offline inspection CLI tool
-exclude_from_tests = ["hlsl-compat-inspect"]
+exclude_from_tests = ["hlsl-compat-inspect", "workspace-hack"]
 
 # Changes matching these paths trigger a full run across all partitions
 full_run_paths = [
@@ -43,15 +43,9 @@ full_run_paths = [
 fallback_partition = "wrapper"
 
 [[partition]]
-name = "sys"
-description = "Underlying C++ dxil-spirv static library build and FFI binding tests"
-packages = ["dxil-spirv-sys"]
-apt_packages = ["cmake", "ninja-build", "libclang-dev", "clang"]
-
-[[partition]]
 name = "wrapper"
-description = "Safe Rust wrapper and HLSL compatibility rewrite unit tests"
-packages = ["dxil-spirv"]
+description = "Underlying C++ dxil-spirv-sys FFI build, safe Rust wrapper, and HLSL compatibility unit tests"
+packages = ["dxil-spirv-sys", "dxil-spirv"]
 apt_packages = ["cmake", "ninja-build", "libclang-dev", "clang"]
 
 [[partition]]
