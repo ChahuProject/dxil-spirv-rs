@@ -1,0 +1,38 @@
+# [SCHEDULED FULL SWEEP] Runs every 30 minutes on the default branch. A 5-second watermark check compares HEAD against CI_FULL_GREEN_SHA; when unchanged it exits immediately with zero compute cost. When new commits exist, all partitions and shards run in parallel (including slow/GUI/E2E tests).
+name: Scheduled Full Sweep
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  repository_dispatch:
+    types: [full-sweep-check, main-pushed]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force full sweep even if HEAD matches CI_FULL_GREEN_SHA"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+jobs:
+  sweep:
+    uses: pengjiaxusz/pengj-templates/.github/workflows/scheduled-full-sweep-reusable.yml@main
+    with:
+      project_slug: dxil-spirv-rs
+      submodules: false
+      force: ${{ inputs.force || false }}
+    secrets:
+      SCCACHE_BUCKET: ${{ secrets.SCCACHE_BUCKET }}
+      SCCACHE_ENDPOINT: ${{ secrets.SCCACHE_ENDPOINT }}
+      SCCACHE_REGION: ${{ secrets.SCCACHE_REGION }}
+      SCCACHE_RW_ACCESS_KEY_ID: ${{ secrets.SCCACHE_RW_ACCESS_KEY_ID }}
+      SCCACHE_RW_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_RW_SECRET_ACCESS_KEY }}
