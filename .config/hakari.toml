@@ -21,7 +21,7 @@
 # PENGJ_TEMPLATE_END
 
 hakari-package = "workspace-hack"
-resolver = "3"
+resolver = "2"
 dep-format-version = "4"
 
 # Optional target platform triple list (omit or leave empty for host-independent unification):
@@ -34,5 +34,5 @@ workspace-members = ["dxil-spirv-sys"]
 # third-party = [{ name = "ash" }, { name = "sdl3-sys" }]
 
 [final-excludes]
-# workspace-members = []
+workspace-members = ["dxil-spirv", "dxil-spirv-sys"]
 # third-party = []

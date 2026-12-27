@@ -5,6 +5,7 @@ members = [
     "dxil-spirv-sys",
     "dxil-spirv-tests",
     "tools/hlsl-compat-inspect",
+    "workspace-hack",
 ]
 
 [workspace.package]

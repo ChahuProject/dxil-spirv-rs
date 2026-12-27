@@ -154,6 +154,7 @@ dependencies = [
  "serde_json",
  "spirv-cross2",
  "ureq",
+ "workspace-hack",
  "zip",
 ]
 
@@ -234,6 +235,7 @@ dependencies = [
  "dxil-spirv",
  "rspirv",
  "spirv-cross2",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -976,6 +978,16 @@ name = "windows_x86_64_msvc"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
+
+[[package]]
+name = "workspace-hack"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "writeable"
