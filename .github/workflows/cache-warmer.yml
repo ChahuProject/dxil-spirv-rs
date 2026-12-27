@@ -23,5 +23,6 @@ jobs:
     uses: pengjiaxusz/pengj-templates/.github/workflows/cache-warmer-reusable.yml@main
     with:
       project_slug: dxil-spirv-rs
-      submodules: "false"
+      submodules: "recursive"
+      extra_apt_packages: "cmake ninja-build libclang-dev clang"
       release_tag: cache-base
