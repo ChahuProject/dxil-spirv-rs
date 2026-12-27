@@ -12,3 +12,4 @@ publish = false
 dxil-spirv = { path = "../../dxil-spirv", features = ["non-upstream-hlsl-compat"] }
 rspirv = "0.13"
 spirv-cross2 = "0.7.1"
+workspace-hack = { version = "0.1", path = "../../workspace-hack" }

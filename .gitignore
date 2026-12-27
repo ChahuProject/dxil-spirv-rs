@@ -1,6 +1,5 @@
 /target
 **/*.rs.bk
-Cargo.lock
 *.pdb
 .omo/
 
@@ -27,4 +26,8 @@ Cargo.lock
 /.trae
 /.claude/skills
 /.workbuddy
+
+# --- rust-workspace layer ---
+
+/target/
 # PENGJ_TEMPLATE_END

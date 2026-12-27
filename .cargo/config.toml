@@ -1,0 +1,19 @@
+# .cargo/config.toml — local Cargo configuration
+
+
+
+# --- User Custom Section ---
+# Put project-specific [alias], rustflags and target settings outside the managed block
+# Template updates only replace the PENGJ_TEMPLATE block above; this area is preserved in full
+
+# PENGJ_TEMPLATE_START
+# Managed by pengj-templates: update replaces only this block, content outside is user-owned
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    "-C",
+    "link-arg=/STACK:8388608",
+]
+
+[unstable]
+embed-metadata = false
+# PENGJ_TEMPLATE_END

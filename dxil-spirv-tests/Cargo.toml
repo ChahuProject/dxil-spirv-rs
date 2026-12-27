@@ -14,6 +14,7 @@ non-upstream-hlsl-compat = ["dxil-spirv/non-upstream-hlsl-compat"]
 
 [dependencies]
 dxil-spirv = { path = "../dxil-spirv" }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
 spirv-cross2 = "0.7.1"

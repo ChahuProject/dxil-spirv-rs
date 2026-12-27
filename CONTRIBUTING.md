@@ -1,5 +1,5 @@
 <!-- PENGJ_TEMPLATE_START -->
-# Contributing to project
+# Contributing to dxil-spirv-rs
 
 ## 1. Clone
 

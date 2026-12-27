@@ -1,0 +1,52 @@
+name: release
+
+# Thin release wrapper: delegates all build, smoke-check, packaging, symbol archiving, and publishing to the upstream reusable release workflow using `.pengj-templates/release.toml`.
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Target release tag (default `auto` computes next patch vX.Y.(Z+1), or specify e.g. v0.2.0)"
+        required: false
+        type: string
+        default: "auto"
+      target_ref:
+        description: "Target branch or commit SHA for release (empty = current branch/SHA)"
+        required: false
+        type: string
+        default: ""
+      prerelease:
+        description: "Force mark release as prerelease (auto-enabled when tag contains `-`)"
+        required: false
+        type: boolean
+        default: false
+      draft:
+        description: "Create GitHub Release as draft for manual review (ignored when dry_run=true)"
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: "Dry-run mode: build, package, and verify without creating tag or Release"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: pengjiaxusz/pengj-templates/.github/workflows/release-manual-reusable.yml@main
+    secrets: inherit
+    with:
+      tag_name: ${{ inputs.tag_name }}
+      target_ref: ${{ inputs.target_ref }}
+      prerelease: ${{ inputs.prerelease }}
+      draft: ${{ inputs.draft }}
+      dry_run: ${{ inputs.dry_run }}
+      package_name: dxil-spirv-rs
+      binary_name: dxil-spirv-rs
+      delta_enabled: false

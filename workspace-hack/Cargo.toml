@@ -1,0 +1,14 @@
+[package]
+name = "workspace-hack"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+### BEGIN HAKARI SECTION
+[build-dependencies]
+cc = { version = "1", default-features = false, features = ["parallel"] }
+proc-macro2 = { version = "1" }
+quote = { version = "1" }
+syn = { version = "3", features = ["extra-traits", "fold", "visit"] }
+
+### END HAKARI SECTION

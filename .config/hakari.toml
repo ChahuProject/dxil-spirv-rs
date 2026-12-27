@@ -1,0 +1,38 @@
+# PENGJ_TEMPLATE_START
+# .config/hakari.toml — cargo-hakari workspace feature unification baseline
+#
+# [template-managed block] `update` replaces only what sits between START and END;
+# the configuration below belongs to this project and is never overwritten.
+#
+# Quick commands (from `.pengj-templates/just/rust-workspace.just`):
+#   just hakari        — regenerate workspace-hack, sync member deps, and verify consistency.
+#   just hakari-verify — read-only sync check (`hakari-check` alias, used by CI gates).
+#
+# First-time bootstrap: run `cargo hakari init` if the `workspace-hack` member crate does not
+# exist yet, then add it to `[workspace] members` and run `just hakari`.
+#
+# `[traversal-excludes]` guidance:
+#   - Local submodule UI/3D/framework crates: list in `workspace-members` when they live in
+#     submodules or have divergent feature matrices.
+#   - `proc-macro` crates: exclude workspace/third-party proc-macro crates that should not pull
+#     host-only features into target builds.
+#   - Native C / FFI / GPU bindings (e.g. `ash`, `sdl3-sys`): list in `third-party` to avoid
+#     pulling heavy platform-specific build scripts or conflicting link flags into workspace-hack.
+# PENGJ_TEMPLATE_END
+
+hakari-package = "workspace-hack"
+resolver = "2"
+dep-format-version = "4"
+
+# Optional target platform triple list (omit or leave empty for host-independent unification):
+# platforms = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+
+[traversal-excludes]
+# Exclude submodule UI/3D framework crates or workspace proc-macro crates:
+workspace-members = ["dxil-spirv-sys"]
+# Exclude native C / FFI / GPU bindings that should not be unified globally:
+# third-party = [{ name = "ash" }, { name = "sdl3-sys" }]
+
+[final-excludes]
+workspace-members = ["dxil-spirv", "dxil-spirv-sys"]
+# third-party = []
