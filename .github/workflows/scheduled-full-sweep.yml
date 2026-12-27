@@ -28,7 +28,8 @@ jobs:
     uses: pengjiaxusz/pengj-templates/.github/workflows/scheduled-full-sweep-reusable.yml@main
     with:
       project_slug: dxil-spirv-rs
-      submodules: false
+      submodules: true
+      extra_apt_packages: "cmake ninja-build libclang-dev clang"
       force: ${{ inputs.force || false }}
     secrets:
       SCCACHE_BUCKET: ${{ secrets.SCCACHE_BUCKET }}
